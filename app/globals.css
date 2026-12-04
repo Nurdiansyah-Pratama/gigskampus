@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #f8faff; font-family: Arial, Helvetica, sans-serif; -webkit-font-smoothing: antialiased; }
+button, a, input { -webkit-tap-highlight-color: transparent; }
+.hero-panel {
+  isolation: isolate;
+  background: linear-gradient(112deg, #edf3ff 0%, #f5f2ff 54%, #fff0df 100%);
+}
+.hero-decoration { position: absolute; z-index: -1; pointer-events: none; border-radius: 999px; }
+.hero-decoration-one { width: 290px; height: 290px; right: -90px; top: -135px; background: #dce7ff; opacity: .82; }
+.hero-decoration-two { width: 240px; height: 240px; right: 15%; bottom: -185px; background: #ffe2c6; opacity: .65; }
+.hero-art .art-halo { position: absolute; width: 330px; height: 330px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.8), rgba(221,232,255,.35) 62%, transparent 70%); }
+.cap-illustration { position: absolute; top: 45px; right: 76px; display: grid; width: 170px; height: 150px; place-items: center; color: #28205e; filter: drop-shadow(0 17px 12px rgba(44,31,102,.18)); transform: rotate(-8deg); }
+.cap-illustration::after { content: ""; position: absolute; width: 5px; height: 55px; right: 39px; top: 93px; border-radius: 8px; background: #ff9c36; transform: rotate(-8deg); }
+.laptop-illustration { position: absolute; left: 42px; bottom: 94px; display: grid; width: 90px; height: 80px; place-items: center; color: #2474c9; filter: drop-shadow(0 9px 8px rgba(37,102,177,.16)); }
+.sparkle-illustration { position: absolute; right: 42px; bottom: 100px; color: #ffad42; filter: drop-shadow(0 8px 8px rgba(255,157,51,.18)); }
+@media (max-width: 640px) {
+  .hero-panel { border-radius: 22px; padding: 36px 22px; }
+  .hero-decoration-one { width: 200px; height: 200px; right: -110px; top: -100px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}

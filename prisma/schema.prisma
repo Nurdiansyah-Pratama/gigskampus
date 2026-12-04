@@ -1,0 +1,226 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  passwordHash       String
+  studentId          String?
+  university         String   @default("UIN Sunan Gunung Djati Bandung")
+  faculty            String?
+  major              String?
+  bio                String?
+  phone              String?
+  avatar             String?
+  role               String   @default("STUDENT")
+  verificationStatus String   @default("UNVERIFIED")
+  verificationNote   String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  gigs                 Gig[]
+  buyerOrders          Order[]                @relation("BuyerOrders")
+  sellerOrders         Order[]                @relation("SellerOrders")
+  orderHistories       OrderStatusHistory[]
+  reviews              Review[]
+  buyerConversations   Conversation[]         @relation("BuyerConversations")
+  sellerConversations  Conversation[]         @relation("SellerConversations")
+  sentMessages         Message[]
+  notifications        Notification[]
+  activities           ActivityLog[]
+  verificationRequests VerificationRequest[]  @relation("UserVerifications")
+  reviewedRequests     VerificationRequest[]  @relation("AdminReviewedVerifications")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  gigs Gig[]
+}
+
+model Gig {
+  id           String   @id @default(cuid())
+  title        String
+  slug         String   @unique
+  description  String
+  price        Int
+  deliveryDays Int      @default(3)
+  revisions    Int      @default(1)
+  thumbnailUrl String?
+  status       String   @default("PUBLISHED")
+  isActive     Boolean  @default(true)
+  sellerId     String
+  categoryId   String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  seller        User           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orders        Order[]
+  reviews       Review[]
+  conversations Conversation[]
+
+  @@index([sellerId])
+  @@index([categoryId])
+  @@index([status])
+}
+
+model Order {
+  id                   String   @id @default(cuid())
+  orderCode            String   @unique
+  gigId                String
+  buyerId              String
+  sellerId             String
+  gigTitleSnapshot     String   @default("")
+  amount               Int
+  deliveryDaysSnapshot Int      @default(3)
+  maxRevisionsSnapshot Int      @default(1)
+  revisionsUsed        Int      @default(0)
+  brief                String   @default("")
+  notes                String?
+  deliveryNote         String?
+  deliveryUrl          String?
+  rejectionReason      String?
+  paymentMethod        String   @default("SIMULASI_PEMBAYARAN_KAMPUS")
+  paymentStatus        String   @default("SIMULATED_PAID")
+  status               String   @default("WAITING_CONFIRMATION")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  gig           Gig                  @relation(fields: [gigId], references: [id], onDelete: Restrict)
+  buyer         User                 @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Cascade)
+  seller        User                 @relation("SellerOrders", fields: [sellerId], references: [id], onDelete: Cascade)
+  review        Review?
+  statusHistory OrderStatusHistory[]
+
+  @@index([buyerId])
+  @@index([sellerId])
+  @@index([gigId])
+  @@index([status])
+}
+
+model OrderStatusHistory {
+  id         String   @id @default(cuid())
+  orderId    String
+  actorId    String?
+  fromStatus String?
+  toStatus   String
+  note       String?
+  createdAt  DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  rating     Int
+  comment    String
+  orderId    String   @unique
+  gigId      String
+  reviewerId String
+  createdAt  DateTime @default(now())
+
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  gig      Gig   @relation(fields: [gigId], references: [id], onDelete: Cascade)
+  reviewer User  @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+
+  @@index([gigId])
+  @@index([reviewerId])
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  gigId     String?
+  buyerId   String
+  sellerId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  gig      Gig?      @relation(fields: [gigId], references: [id], onDelete: SetNull)
+  buyer    User      @relation("BuyerConversations", fields: [buyerId], references: [id], onDelete: Cascade)
+  seller   User      @relation("SellerConversations", fields: [sellerId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([gigId, buyerId, sellerId])
+  @@index([buyerId])
+  @@index([sellerId])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([senderId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO")
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, isRead])
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String
+  description String
+  link        String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model VerificationRequest {
+  id              String    @id @default(cuid())
+  userId          String
+  studentId       String
+  faculty         String
+  major           String
+  documentNote    String
+  status          String    @default("PENDING")
+  rejectionReason String?
+  reviewedById    String?
+  submittedAt     DateTime  @default(now())
+  reviewedAt      DateTime?
+
+  user       User  @relation("UserVerifications", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("AdminReviewedVerifications", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+}
