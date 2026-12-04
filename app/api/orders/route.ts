@@ -105,13 +105,24 @@ export async function POST(request: NextRequest) {
           maxRevisionsSnapshot: gig.revisions,
           brief,
           notes,
-          status: "WAITING_CONFIRMATION",
+          paymentMethod: "VIRTUAL_ACCOUNT",
+          paymentStatus: "PENDING",
+          status: "PENDING_PAYMENT",
+          payment: {
+            create: {
+              paymentReference: `PAY-${orderCode}`,
+              amount: gig.price,
+              paymentMethod: "VIRTUAL_ACCOUNT",
+              paymentStatus: "PENDING",
+              provider: "UNCONFIGURED"
+            }
+          },
           statusHistory: {
             create: {
               actorId: user.id,
               fromStatus: null,
-              toStatus: "WAITING_CONFIRMATION",
-              note: "Pesanan dibuat oleh pembeli."
+              toStatus: "PENDING_PAYMENT",
+              note: "Pesanan dibuat oleh pembeli dan menunggu pembayaran."
             }
           }
         }

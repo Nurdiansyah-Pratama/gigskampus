@@ -35,7 +35,7 @@ export default async function DashboardVerificationPage() {
           Status &amp; Pengajuan Verifikasi
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Kelola status verifikasi simulasi akun mahasiswa Anda di GigsKampus.
+          Kelola status verifikasi internal akun mahasiswa Anda di GigsKampus.
         </p>
       </div>
 

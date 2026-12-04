@@ -269,7 +269,7 @@ export function OrderDetailClient({
             <section className="rounded-[20px] border border-slate-200/80 bg-white p-6 shadow-sm">
               <h2 className="text-base font-black text-[#182b5b]">Aksi Penyedia Jasa</h2>
 
-              {order.status === "WAITING_CONFIRMATION" && (
+              {(order.status === "WAITING_CONFIRMATION" || order.status === "WAITING_SELLER") && (
                 <div className="mt-4 space-y-4">
                   <button
                     type="button"
@@ -367,7 +367,7 @@ export function OrderDetailClient({
                 </form>
               )}
 
-              {!["WAITING_CONFIRMATION", "ACCEPTED", "IN_PROGRESS", "REVISION_REQUESTED"].includes(
+              {!["WAITING_CONFIRMATION", "WAITING_SELLER", "ACCEPTED", "IN_PROGRESS", "REVISION_REQUESTED"].includes(
                 order.status
               ) && (
                 <p className="mt-2 text-xs text-slate-500">
@@ -382,7 +382,7 @@ export function OrderDetailClient({
             <section className="rounded-[20px] border border-slate-200/80 bg-white p-6 shadow-sm">
               <h2 className="text-base font-black text-[#182b5b]">Aksi Pembeli</h2>
 
-              {(order.status === "WAITING_CONFIRMATION" || order.status === "ACCEPTED") && (
+              {(order.status === "PENDING_PAYMENT" || order.status === "WAITING_CONFIRMATION" || order.status === "ACCEPTED") && (
                 <div className="mt-4">
                   <button
                     type="button"
@@ -487,7 +487,7 @@ export function OrderDetailClient({
                 </div>
               )}
 
-              {!["WAITING_CONFIRMATION", "ACCEPTED", "WAITING_RESULT", "COMPLETED"].includes(
+              {!["PENDING_PAYMENT", "WAITING_CONFIRMATION", "WAITING_SELLER", "ACCEPTED", "WAITING_RESULT", "COMPLETED"].includes(
                 order.status
               ) && (
                 <p className="mt-2 text-xs text-slate-500">
@@ -523,14 +523,22 @@ export function OrderDetailClient({
           <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2 text-sm font-black text-[#182b5b]">
               <CreditCard size={16} className="text-[#2862dc]" />
-              <span>Pembayaran (Simulasi)</span>
+              <span>Pembayaran</span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
               Metode: <span className="font-bold">{order.paymentMethod}</span>
             </p>
             <p className="mt-1 text-xs text-slate-600">
-              Status: <span className="font-bold text-emerald-700">{order.paymentStatus}</span>
+              Status: <span className="font-bold text-slate-700">{order.paymentStatus}</span>
             </p>
+            {isBuyer && order.paymentStatus !== "PAID" && (
+              <Link
+                href={`/dashboard/orders/${order.id}/payment`}
+                className="mt-3 inline-flex rounded-xl bg-[#2862dc] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1e53c5]"
+              >
+                Kelola Pembayaran
+              </Link>
+            )}
           </div>
 
           <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm">

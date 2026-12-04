@@ -72,14 +72,14 @@ async function main() {
       verificationStatus: "VERIFIED"
     },
     {
-      name: "Admin Simulasi GigsKampus",
+      name: "Admin GigsKampus",
       email: "admin@student.gigskampus.test",
       passwordHash: demoPasswordHash,
       studentId: "ADM-001",
       university: "UIN Sunan Gunung Djati Bandung",
-      faculty: "Pengelola Prototype",
-      major: "Administrasi Simulasi",
-      bio: "Akun pemeriksa simulasi untuk meninjau pengajuan verifikasi mahasiswa.",
+      faculty: "Pengelola Platform",
+      major: "Administrasi Internal",
+      bio: "Akun pemeriksa internal untuk meninjau pengajuan verifikasi mahasiswa.",
       role: "ADMIN",
       verificationStatus: "VERIFIED"
     }
@@ -188,26 +188,25 @@ async function main() {
           revisionsUsed: 0,
           brief: "Poster kegiatan Seminar Nasional Informatika UIN SGD dengan warna biru navy dan oranye.",
           notes: "Mohon sertakan ruang logo himpunan di bagian atas.",
-          status: "IN_PROGRESS",
+          paymentMethod: "VIRTUAL_ACCOUNT",
+          paymentStatus: "PENDING",
+          status: "PENDING_PAYMENT",
+          payment: {
+            create: {
+              paymentReference: "PAY-GK-2026-001",
+              amount: posterGig.price,
+              paymentMethod: "VIRTUAL_ACCOUNT",
+              paymentStatus: "PENDING",
+              provider: "UNCONFIGURED"
+            }
+          },
           statusHistory: {
             create: [
               {
                 actorId: rafi.id,
                 fromStatus: null,
-                toStatus: "WAITING_CONFIRMATION",
-                note: "Pesanan dibuat oleh pembeli."
-              },
-              {
-                actorId: nadia.id,
-                fromStatus: "WAITING_CONFIRMATION",
-                toStatus: "ACCEPTED",
-                note: "Pesanan diterima oleh penyedia jasa."
-              },
-              {
-                actorId: nadia.id,
-                fromStatus: "ACCEPTED",
-                toStatus: "IN_PROGRESS",
-                note: "Pengerjaan desain dimulai."
+                toStatus: "PENDING_PAYMENT",
+                note: "Pesanan dibuat oleh pembeli dan menunggu pembayaran."
               }
             ]
           }

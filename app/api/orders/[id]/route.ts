@@ -83,7 +83,8 @@ export async function PATCH(
       where: { id: context.params.id },
       include: {
         buyer: { select: { id: true, name: true } },
-        seller: { select: { id: true, name: true } }
+        seller: { select: { id: true, name: true } },
+        payment: true
       }
     });
 
@@ -115,8 +116,11 @@ export async function PATCH(
         if (!isSeller) {
           return NextResponse.json({ error: "Hanya penjual yang dapat menerima pesanan." }, { status: 403 });
         }
-        if (order.status !== "WAITING_CONFIRMATION") {
-          return NextResponse.json({ error: "Pesanan hanya dapat diterima saat menunggu konfirmasi." }, { status: 400 });
+        if (order.status !== "WAITING_SELLER" && order.status !== "WAITING_CONFIRMATION") {
+          return NextResponse.json({ error: "Pesanan belum siap untuk diterima." }, { status: 400 });
+        }
+        if (order.payment?.paymentStatus !== "PAID" && order.paymentStatus !== "PAID") {
+          return NextResponse.json({ error: "Pesanan baru dapat diterima setelah pembayaran terverifikasi." }, { status: 400 });
         }
         nextStatus = "ACCEPTED";
         historyNote = note || "Pesanan diterima oleh penyedia jasa.";
@@ -132,8 +136,8 @@ export async function PATCH(
         if (!isSeller) {
           return NextResponse.json({ error: "Hanya penjual yang dapat menolak pesanan." }, { status: 403 });
         }
-        if (order.status !== "WAITING_CONFIRMATION") {
-          return NextResponse.json({ error: "Pesanan hanya dapat ditolak saat menunggu konfirmasi." }, { status: 400 });
+        if (order.status !== "WAITING_SELLER" && order.status !== "WAITING_CONFIRMATION") {
+          return NextResponse.json({ error: "Pesanan belum siap untuk ditolak." }, { status: 400 });
         }
         if (note.length < 5) {
           return NextResponse.json({ error: "Alasan penolakan minimal 5 karakter." }, { status: 400 });
@@ -233,7 +237,12 @@ export async function PATCH(
         if (!isBuyer) {
           return NextResponse.json({ error: "Hanya pembeli yang dapat membatalkan pesanan." }, { status: 403 });
         }
-        if (order.status !== "WAITING_CONFIRMATION" && order.status !== "ACCEPTED") {
+        if (
+          order.status !== "PENDING_PAYMENT" &&
+          order.status !== "WAITING_CONFIRMATION" &&
+          order.status !== "WAITING_SELLER" &&
+          order.status !== "ACCEPTED"
+        ) {
           return NextResponse.json(
             { error: "Pesanan yang sudah mulai dikerjakan tidak dapat dibatalkan." },
             { status: 400 }

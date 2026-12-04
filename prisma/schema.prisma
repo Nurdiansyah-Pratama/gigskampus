@@ -51,20 +51,21 @@ model Category {
 }
 
 model Gig {
-  id           String   @id @default(cuid())
-  title        String
-  slug         String   @unique
-  description  String
-  price        Int
-  deliveryDays Int      @default(3)
-  revisions    Int      @default(1)
-  thumbnailUrl String?
-  status       String   @default("PUBLISHED")
-  isActive     Boolean  @default(true)
-  sellerId     String
-  categoryId   String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(cuid())
+  title          String
+  slug           String   @unique
+  description    String
+  additionalInfo String?
+  price          Int
+  deliveryDays   Int      @default(3)
+  revisions      Int      @default(1)
+  thumbnailUrl   String?
+  status         String   @default("PUBLISHED")
+  isActive       Boolean  @default(true)
+  sellerId       String
+  categoryId     String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   seller        User           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
   category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
@@ -103,12 +104,32 @@ model Order {
   buyer         User                 @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Cascade)
   seller        User                 @relation("SellerOrders", fields: [sellerId], references: [id], onDelete: Cascade)
   review        Review?
+  payment       Payment?
   statusHistory OrderStatusHistory[]
 
   @@index([buyerId])
   @@index([sellerId])
   @@index([gigId])
   @@index([status])
+}
+
+model Payment {
+  id                    String    @id @default(cuid())
+  orderId               String    @unique
+  paymentReference      String    @unique
+  amount                Int
+  paymentMethod         String    @default("VIRTUAL_ACCOUNT")
+  paymentStatus         String    @default("PENDING")
+  provider              String    @default("UNCONFIGURED")
+  providerTransactionId String?
+  paidAt                DateTime?
+  expiredAt             DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([paymentStatus])
 }
 
 model OrderStatusHistory {

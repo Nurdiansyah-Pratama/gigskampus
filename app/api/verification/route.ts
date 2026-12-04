@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
 
     if (user.verificationStatus === "VERIFIED") {
       return NextResponse.json(
-        { error: "Akun Anda sudah berstatus Terverifikasi (Simulasi)." },
+        { error: "Akun Anda sudah berstatus Terverifikasi." },
         { status: 400 }
       );
     }
@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
       await createNotification(tx, {
         userId: user.id,
         title: "Pengajuan Verifikasi Dikirim",
-        message: "Pengajuan verifikasi simulasi Anda sedang menunggu pemeriksaan admin simulasi.",
+        message: "Pengajuan verifikasi Anda sedang menunggu pemeriksaan admin.",
         type: "VERIFICATION_SUBMITTED",
         link: "/dashboard/verification"
       });
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
       await recordActivity(tx, {
         userId: user.id,
         type: "VERIFICATION_SUBMITTED",
-        description: "Mengirim pengajuan verifikasi mahasiswa (simulasi).",
+        description: "Mengirim pengajuan verifikasi mahasiswa internal.",
         link: "/dashboard/verification"
       });
 

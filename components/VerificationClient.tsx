@@ -94,7 +94,7 @@ export function VerificationClient({
       setStatus("PENDING");
       setRequests((prev) => [data.request!, ...prev]);
       setDocumentNote("");
-      setSuccess("Pengajuan verifikasi simulasi berhasil dikirim.");
+      setSuccess("Pengajuan verifikasi internal berhasil dikirim.");
       router.refresh();
     } catch {
       setError("Koneksi bermasalah saat mengirim pengajuan.");
@@ -127,7 +127,7 @@ export function VerificationClient({
       setAdminQueue((prev) => prev.filter((item) => item.id !== id));
       setSuccess(
         decision === "VERIFIED"
-          ? "Pengajuan mahasiswa disetujui (Terverifikasi Simulasi)."
+          ? "Pengajuan mahasiswa disetujui melalui verifikasi internal."
           : "Pengajuan mahasiswa ditolak."
       );
       router.refresh();
@@ -167,10 +167,10 @@ export function VerificationClient({
           <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-5 text-amber-900">
             <ShieldAlert size={18} className="mt-0.5 shrink-0 text-amber-600" />
             <div>
-              <p className="font-bold">Catatan Verifikasi Simulasi</p>
+              <p className="font-bold">Catatan Verifikasi Internal</p>
               <p className="mt-0.5">
-                Fitur ini merupakan simulasi verifikasi internal untuk prototype GigsKampus dan
-                bukan integrasi atau verifikasi resmi dari sistem UIN Sunan Gunung Djati Bandung maupun PTIPD.
+                Fitur ini merupakan proses verifikasi internal GigsKampus dan bukan integrasi
+                atau verifikasi resmi dari sistem UIN Sunan Gunung Djati Bandung maupun PTIPD.
               </p>
             </div>
           </div>
@@ -187,7 +187,7 @@ export function VerificationClient({
               <h3 className="text-sm font-extrabold text-[#182b5b]">
                 {status === "REJECTED"
                   ? "Kirim Ulang Pengajuan Verifikasi"
-                  : "Ajukan Verifikasi Mahasiswa (Simulasi)"}
+                  : "Ajukan Verifikasi Mahasiswa"}
               </h3>
 
               <div className="grid gap-4 sm:grid-cols-3">
@@ -237,7 +237,7 @@ export function VerificationClient({
 
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
-                  Keterangan / Nomor KTM Simulasi *
+                  Keterangan / Nomor KTM *
                 </label>
                 <textarea
                   required
@@ -245,7 +245,7 @@ export function VerificationClient({
                   rows={3}
                   value={documentNote}
                   onChange={(e) => setDocumentNote(e.target.value)}
-                  placeholder="Contoh: Mahasiswa aktif angkatan 2022, KTM simulasi #UIN-2022-101."
+                  placeholder="Contoh: Mahasiswa aktif angkatan 2022, nomor KTM #UIN-2022-101."
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
                 />
               </div>
@@ -262,8 +262,8 @@ export function VerificationClient({
           ) : (
             <div className="mt-6 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-xs text-slate-600">
               {status === "PENDING"
-                ? "Pengajuan Anda sedang menunggu pemeriksaan oleh admin simulasi."
-                : "Akun Anda sudah berstatus Terverifikasi (Simulasi)."}
+                ? "Pengajuan Anda sedang menunggu pemeriksaan oleh admin."
+                : "Akun Anda sudah berstatus Terverifikasi melalui proses internal."}
             </div>
           )}
         </div>
@@ -308,13 +308,13 @@ export function VerificationClient({
         </div>
       </div>
 
-      {/* Panel Pemeriksa Admin Simulasi (Hanya tampil untuk role ADMIN) */}
+      {/* Panel Pemeriksa Internal (Hanya tampil untuk role ADMIN) */}
       {user.role === "ADMIN" && (
         <section className="rounded-[20px] border border-blue-200 bg-white p-6 shadow-sm">
           <div className="flex items-center gap-2">
             <UserCheck size={18} className="text-[#2862dc]" />
             <h2 className="text-lg font-black text-[#182b5b]">
-              Panel Pemeriksa Admin Simulasi ({adminQueue.length} Menunggu)
+              Panel Pemeriksa Admin ({adminQueue.length} Menunggu)
             </h2>
           </div>
 

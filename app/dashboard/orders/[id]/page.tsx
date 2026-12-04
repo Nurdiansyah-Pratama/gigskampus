@@ -23,6 +23,7 @@ export default async function OrderDetailPage({
       buyer: { select: { id: true, name: true, email: true, faculty: true, major: true } },
       seller: { select: { id: true, name: true, email: true, faculty: true, major: true } },
       review: true,
+      payment: true,
       statusHistory: {
         orderBy: { createdAt: "asc" },
         include: { actor: { select: { id: true, name: true } } }

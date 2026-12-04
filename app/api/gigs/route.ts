@@ -96,6 +96,7 @@ export async function POST(request: NextRequest) {
     const {
       title,
       description,
+      additionalInfo,
       price,
       deliveryDays,
       revisions,
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest) {
           title,
           slug,
           description,
+          additionalInfo,
           price,
           deliveryDays,
           revisions,

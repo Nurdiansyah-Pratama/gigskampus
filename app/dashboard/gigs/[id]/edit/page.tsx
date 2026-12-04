@@ -22,6 +22,7 @@ export default async function EditGigPage({
         title: true,
         categoryId: true,
         description: true,
+        additionalInfo: true,
         price: true,
         deliveryDays: true,
         revisions: true,
