@@ -58,6 +58,7 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
 | Database & ORM | SQLite + Prisma `6.19` |
 | Autentikasi & Webhook | `bcryptjs` + HMAC-SHA256 (`lib/session.ts`, `lib/payment/provider.ts`) |
 | Pengujian | Vitest `3.2` (unit tests) + Node.js E2E API & SSR test runner |
+| Container | Docker (multi-stage `node:22-alpine`) + Docker Compose |
 
 ---
 
@@ -65,6 +66,7 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
 
 - **Node.js** 18.17+ (disarankan Node.js 20+)
 - **npm**
+- **Docker** & **Docker Compose** *(opsional, untuk menjalankan lewat container)*
 
 ---
 
@@ -117,6 +119,44 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
    npm run build
    npm start
    ```
+
+---
+
+## Menjalankan dengan Docker
+
+Aplikasi ini dilengkapi konfigurasi multi-stage `Dockerfile` (`node:22-alpine`, non-root user `node`, `HEALTHCHECK` ke `/api/categories`) dan `docker-compose.yml` untuk deployment container yang siap pakai.
+
+### 1. Menggunakan Docker Compose (Disarankan)
+
+```bash
+docker compose up -d --build
+```
+
+Untuk menghentikan container:
+
+```bash
+docker compose down
+```
+
+*(Gunakan `docker compose down -v` jika ingin sekaligus menghapus volume database dan unggahan.)*
+
+### 2. Menggunakan Image dari GitHub Container Registry (GHCR)
+
+```bash
+docker pull ghcr.io/nurdiansyah-pratama/gigskampus:latest
+docker run -d --name gigskampus-app -p 3000:3000 \
+  -e AUTH_SECRET="ganti-dengan-secret-acak-minimal-32-karakter" \
+  -v gigskampus_data:/app/data \
+  -v gigskampus_uploads:/app/storage/uploads \
+  ghcr.io/nurdiansyah-pratama/gigskampus:latest
+```
+
+### Detail Konfigurasi Container
+- **Entrypoint otomatis (`docker-entrypoint.sh`)**: Saat container dimulai, skrip otomatis menjalankan `prisma migrate deploy` ke `DATABASE_URL` (`file:/app/data/gigskampus.db`), menjalankan `node prisma/seed.mjs` secara idempoten bila `SEED_ON_START=true` (atur ke `false` untuk menonaktifkan), lalu menjalankan Next.js di `0.0.0.0:3000`.
+- **Penyimpanan persisten (Volumes)**:
+  - `gigskampus_data` → `/app/data` (file database SQLite)
+  - `gigskampus_uploads` → `/app/storage/uploads` (thumbnail jasa & foto avatar)
+- **Variabel Environment opsional**: `AUTH_SECRET`, `SEED_ON_START`, `PAYMENT_GATEWAY_PROVIDER`, `PAYMENT_GATEWAY_SERVER_KEY`, `PAYMENT_WEBHOOK_SECRET`.
 
 ---
 
@@ -181,6 +221,10 @@ gigskampus/
 ├── tests/
 │   ├── unit/                     # unit tests Vitest (validation, session, constants)
 │   └── api-e2e.mjs               # pengujian E2E API, pembayaran webhook & SSR
+├── .dockerignore                 # daftar file yang dikecualikan dari build Docker
+├── Dockerfile                    # multi-stage build image produksi (node:22-alpine)
+├── docker-compose.yml            # orkestrasi container & volume persisten
+├── docker-entrypoint.sh          # migrasi Prisma otomatis, seed opsional, & start server
 ├── middleware.ts                 # proteksi rute /dashboard/*
 ├── next.config.mjs               # konfigurasi Next.js & security headers
 └── vitest.config.ts              # konfigurasi Vitest
