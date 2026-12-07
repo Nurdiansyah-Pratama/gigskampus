@@ -140,6 +140,7 @@ export async function PATCH(
     const {
       title,
       description,
+      additionalInfo,
       price,
       deliveryDays,
       revisions,
@@ -167,6 +168,7 @@ export async function PATCH(
         data: {
           title,
           description,
+          additionalInfo,
           price,
           deliveryDays,
           revisions,

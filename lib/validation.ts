@@ -81,6 +81,7 @@ export function validateGigInput(body: unknown):
       data: {
         title: string;
         description: string;
+        additionalInfo: string | null;
         price: number;
         deliveryDays: number;
         revisions: number;
@@ -98,6 +99,10 @@ export function validateGigInput(body: unknown):
   const input = body as Record<string, unknown>;
   const title = typeof input.title === "string" ? input.title.trim() : "";
   const description = typeof input.description === "string" ? input.description.trim() : "";
+  const additionalInfo =
+    typeof input.additionalInfo === "string" && input.additionalInfo.trim()
+      ? input.additionalInfo.trim()
+      : null;
   const categoryId = typeof input.categoryId === "string" ? input.categoryId.trim() : "";
   const rawPrice = Number(input.price);
   const rawDays = Number(input.deliveryDays ?? 3);
@@ -115,6 +120,10 @@ export function validateGigInput(body: unknown):
 
   if (description.length < 15 || description.length > 2000) {
     return { ok: false, error: "Deskripsi jasa minimal 15 karakter (maksimal 2000 karakter)." };
+  }
+
+  if (additionalInfo && additionalInfo.length > 500) {
+    return { ok: false, error: "Informasi tambahan maksimal 500 karakter." };
   }
 
   if (!categoryId) {
@@ -155,6 +164,7 @@ export function validateGigInput(body: unknown):
     data: {
       title,
       description,
+      additionalInfo,
       price: rawPrice,
       deliveryDays: rawDays,
       revisions: rawRevisions,

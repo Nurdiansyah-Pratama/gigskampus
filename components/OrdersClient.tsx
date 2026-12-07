@@ -31,6 +31,7 @@ interface OrdersClientProps {
 
 const FILTER_OPTIONS = [
   { key: "ALL", label: "Semua" },
+  { key: "PENDING_PAYMENT", label: "Menunggu Pembayaran" },
   { key: "WAITING_CONFIRMATION", label: "Menunggu Konfirmasi" },
   { key: "ACCEPTED", label: "Diterima" },
   { key: "IN_PROGRESS", label: "Sedang Dikerjakan" },
@@ -58,24 +59,31 @@ export function OrdersClient({
 
   const activeList = roleTab === "buyer" ? buyerOrders : sellerOrders;
 
-  const countForFilter = (key: string) => {
-    if (key === "ALL") return activeList.length;
-    if (key === "REJECTED_OR_CANCELLED") {
-      return activeList.filter(
-        (o) => o.status === "REJECTED" || o.status === "CANCELLED"
-      ).length;
+  const matchesFilterKey = (status: string, key: string) => {
+    if (key === "ALL") return true;
+    if (key === "WAITING_CONFIRMATION") {
+      return status === "WAITING_CONFIRMATION" || status === "WAITING_SELLER";
     }
-    return activeList.filter((o) => o.status === key).length;
+    if (key === "WAITING_RESULT") {
+      return status === "WAITING_RESULT" || status === "SUBMITTED";
+    }
+    if (key === "REJECTED_OR_CANCELLED") {
+      return (
+        status === "REJECTED" ||
+        status === "CANCELLED" ||
+        status === "PAYMENT_FAILED" ||
+        status === "EXPIRED"
+      );
+    }
+    return status === key;
   };
+
+  const countForFilter = (key: string) =>
+    activeList.filter((o) => matchesFilterKey(o.status, key)).length;
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredList = activeList.filter((o) => {
-    const matchesStatus =
-      statusFilter === "ALL"
-        ? true
-        : statusFilter === "REJECTED_OR_CANCELLED"
-          ? o.status === "REJECTED" || o.status === "CANCELLED"
-          : o.status === statusFilter;
+    const matchesStatus = matchesFilterKey(o.status, statusFilter);
 
     const matchesQuery =
       !normalizedQuery ||

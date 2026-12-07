@@ -1,6 +1,6 @@
 # GigsKampus
 
-**GigsKampus** adalah aplikasi web full-stack prototype marketplace jasa antar-mahasiswa (berbasis ekosistem simulasi **UIN Sunan Gunung Djati Bandung**) yang mempertemukan keterampilan mahasiswa dengan kebutuhan layanan di lingkungan kampus.
+**GigsKampus** adalah aplikasi web full-stack prototype marketplace jasa antar-mahasiswa di lingkungan **UIN Sunan Gunung Djati Bandung** yang mempertemukan keterampilan mahasiswa dengan kebutuhan layanan di kampus.
 
 Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, **Tailwind CSS**, **Prisma ORM**, dan **SQLite**.
 
@@ -9,37 +9,43 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
 ## Fitur Utama
 
 ### Halaman Publik
-- **Beranda (`/`)**: Hero interaktif dengan kolom pencarian jasa, chip kategori populer dari database, ringkasan statistik live marketplace, daftar jasa mahasiswa terbaru (lengkap dengan rating dan badge verifikasi), serta panduan alur kerja.
-- **Katalog Jasa (`/gigs`)**: Pencarian lintas judul, deskripsi, kategori, dan nama penyedia; filter kategori cepat, batas harga maksimum, serta pengurutan (`Terbaru`, `Termurah`, `Termahal`).
+- **Beranda (`/`)**: Hero interaktif dengan kolom pencarian jasa, chip kategori populer dari database, statistik live marketplace, daftar jasa mahasiswa terbaru (lengkap dengan rating dan badge terverifikasi), serta panduan alur kerja.
+- **Katalog Jasa (`/gigs`)**:
+  - Pencarian lintas judul, deskripsi, kategori, dan nama penyedia; filter kategori cepat, rentang harga (`minPrice`/`maxPrice`), pengurutan (`Terbaru`, `Termurah`, `Termahal`), serta paginasi.
+  - Bagi pengguna yang sudah login, tersedia tab **Jasa Mahasiswa Lain** dan **Jasa Saya** (termasuk filter status).
 - **Detail Jasa (`/gigs/[id]`)**: Informasi layanan, harga, estimasi pengerjaan, kuota revisi, rating rata-rata, daftar ulasan mahasiswa, profil penyedia jasa, formulir pemesanan, dan tombol **Tanya Penjual**.
-- **Login Simulasi (`/login`)**: Autentikasi dengan dukungan redirect aman (`?next=...`) serta kartu isi cepat untuk 3 akun demo simulasi. Pendaftaran publik dinonaktifkan (`/register` diarahkan ke `/login`, `POST /api/auth/register` mengembalikan `403`).
+- **Login (`/login`)**: Autentikasi dengan dukungan redirect aman (`?next=...`) serta kartu isi cepat untuk 3 akun demo. Pendaftaran publik dinonaktifkan (`/register` diarahkan ke `/login`, `POST /api/auth/register` mengembalikan `403`).
 - **Halaman 404 & Error Boundary**: Halaman `not-found.tsx`, `error.tsx`, dan skeleton `dashboard/loading.tsx`.
 
 ### Dashboard Mahasiswa & Admin (`/dashboard`)
-- **Ringkasan Dashboard (`/dashboard`)**: 4 kartu statistik (Pesanan Aktif, Jasa Saya, Notifikasi & Pesan belum dibaca, dan Pendapatan Simulasi dari pesanan selesai), daftar pesanan terbaru, jasa saya, aktivitas terbaru, banner pemeriksaan verifikasi untuk admin, dan ringkasan status mahasiswa.
+- **Ringkasan Dashboard (`/dashboard`)**: 4 kartu statistik (Pesanan Aktif, Jasa Saya, Notifikasi & Pesan belum dibaca, dan Pendapatan Selesai), pesanan terbaru, jasa saya, timeline aktivitas terbaru, banner pemeriksaan verifikasi untuk admin, dan status mahasiswa.
 - **Manajemen Jasa (`/dashboard/gigs`, `/dashboard/gigs/new`, `/dashboard/gigs/[id]/edit`)**:
-  - Buat, ubah, cari, filter berdasarkan status (`PUBLISHED`, `DRAFT`, `INACTIVE`, `ARCHIVED`), dan unggah thumbnail (`JPG`/`PNG`/`WEBP`, maks. 2 MB).
-  - Jasa tanpa riwayat pesanan dapat dihapus permanen; jasa yang sudah memiliki pesanan otomatis **diarsipkan** agar riwayat transaksi tetap terjaga dan dapat dipulihkan kembali ke Draft.
-- **Manajemen Pesanan & Ulasan (`/dashboard/orders`, `/dashboard/orders/[id]`)**:
-  - Tab **Sebagai Pembeli** dan **Sebagai Penjual** (otomatis memilih tab relevan), pencarian kode/judul pesanan, serta filter status dengan jumlah item.
-  - Alur transaksi atomik lengkap: `WAITING_CONFIRMATION` → `ACCEPTED` → `IN_PROGRESS` → `WAITING_RESULT` ↔ `REVISION_REQUESTED` → `COMPLETED`, serta `REJECTED` dan `CANCELLED` (dengan pembaruan status pembayaran simulasi menjadi `SIMULATED_REFUNDED`).
+  - Buat, ubah (termasuk field opsional *Informasi Tambahan*), cari, filter berdasarkan status (`PUBLISHED`, `DRAFT`, `INACTIVE`, `ARCHIVED`), tampilkan rating rata-rata, dan unggah thumbnail (`JPG`/`PNG`/`WEBP`, maks. 2 MB).
+  - Jasa tanpa riwayat pesanan dapat dihapus permanen; jasa yang memiliki riwayat pesanan otomatis **diarsipkan** agar riwayat transaksi tetap aman dan dapat dipulihkan kembali ke Draft.
+- **Manajemen Pesanan, Pembayaran & Ulasan (`/dashboard/orders`, `/dashboard/orders/[id]`, `/dashboard/orders/[id]/payment`)**:
+  - Tab **Sebagai Pembeli** dan **Sebagai Penjual**, pencarian kode/judul pesanan, serta filter status lengkap.
+  - Alur transaksi & pembayaran terintegrasi:
+    1. Pembuatan pesanan berstatus `PENDING_PAYMENT` disertai pembuatan record `Payment`.
+    2. Halaman checkout `/dashboard/orders/[id]/payment` untuk memilih metode pembayaran (`VIRTUAL_ACCOUNT`, `QRIS`, `BANK_TRANSFER`) via `POST /api/payments`.
+    3. Verifikasi pembayaran server-side melalui webhook bertanda tangan HMAC-SHA256 (`POST /api/payments/webhook`) dengan idempotensi event `PAID` yang memindahkan pesanan ke `WAITING_SELLER`.
+    4. Siklus pengerjaan atomik: `WAITING_SELLER`/`WAITING_CONFIRMATION` → `ACCEPTED` → `IN_PROGRESS` → `WAITING_RESULT` ↔ `REVISION_REQUESTED` → `COMPLETED`, serta `REJECTED`/`CANCELLED` dengan pembaruan status pembayaran (`REFUNDED`/`EXPIRED`).
   - Riwayat perubahan status lengkap beserta aktor, tautan hasil pekerjaan tervalidasi (`http://`/`https://`), serta ulasan rating 1–5 yang ditampilkan untuk pembeli maupun penjual.
 - **Pesan Antar-Mahasiswa (`/dashboard/messages`)**:
-  - Obrolan real-time polling antar pembeli dan penyedia jasa terkait jasa atau pesanan (memanfaatkan model `Conversation` & `Message`).
-  - Indikator jumlah pesan belum dibaca pada sidebar, status terbaca otomatis saat thread dibuka, dan notifikasi pesan baru.
+  - Obrolan antar pembeli dan penyedia jasa terkait jasa atau pesanan menggunakan model `Conversation` & `Message`.
+  - Indikator pesan belum dibaca di sidebar, read receipts otomatis saat percakapan dibuka, notifikasi `NEW_MESSAGE`, dan pembaruan berkala.
 - **Pusat Notifikasi (`/dashboard/notifications`)**: Filter `Semua` / `Belum Dibaca`, tandai dibaca satuan atau semua sekaligus, navigasi langsung ke konteks terkait, dan hapus notifikasi.
-- **Verifikasi Mahasiswa Simulasi (`/dashboard/verification`)**:
-  - Mahasiswa dapat mengajukan atau mengirim ulang pengajuan verifikasi NIM/fakultas/prodi beserta keterangan KTM simulasi.
-  - Akun dengan role `ADMIN` memiliki **Panel Pemeriksa Admin Simulasi** untuk menyetujui atau menolak pengajuan (wajib alasan penolakan minimal 5 karakter) beserta riwayat pemeriksaan terbaru.
+- **Verifikasi Mahasiswa Internal (`/dashboard/verification`)**:
+  - Mahasiswa dapat mengajukan atau mengirim ulang pengajuan verifikasi NIM/fakultas/prodi beserta keterangan KTM.
+  - Akun dengan role `ADMIN` memiliki **Panel Pemeriksa Admin** untuk menyetujui atau menolak pengajuan (wajib alasan minimal 5 karakter) beserta riwayat pemeriksaan terbaru.
 - **Pengaturan Profil & Password (`/dashboard/profile`)**: Ubah profil mahasiswa, unggah/hapus foto avatar, dan ganti password dengan verifikasi password lama.
 
 ### Keamanan & Validasi
 - Sesi autentikasi menggunakan cookie `HttpOnly` (`gigskampus_session`) bertanda tangan **HMAC-SHA256** (`lib/session.ts`) dengan verifikasi constant-time (`crypto.timingSafeEqual`).
-- `middleware.ts` melindungi seluruh rute `/dashboard/:path*` dengan redirect login aman dan header anti-cache (`Cache-Control: no-store`).
-- Validasi magic bytes pada unggahan gambar (`JPEG`, `PNG`, `WEBP`) serta proteksi header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, dan CSP pada file unggahan.
-- Sanitasi ketat untuk URL eksternal (`deliveryUrl`, `thumbnailUrl`), path upload lokal, dan parameter redirect `?next=` untuk mencegah XSS dan open redirect.
+- `middleware.ts` melindungi seluruh rute `/dashboard/:path*` dengan redirect login aman (`?next=`) dan header anti-cache (`Cache-Control: no-store`).
+- Validasi magic bytes pada unggahan gambar (`JPEG`, `PNG`, `WEBP`) serta header keamanan (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, dan CSP pada penyajian file unggahan).
+- Sanitasi ketat untuk URL eksternal (`deliveryUrl`, `thumbnailUrl`), path upload lokal, dan parameter redirect `?next=` guna mencegah XSS dan open redirect.
 
-> **Catatan Simulasi:** Autentikasi domain kampus (`@mhs.uinsgd.ac.id` / `@student.gigskampus.test`), verifikasi mahasiswa, dan pembayaran (`SIMULASI_PEMBAYARAN_KAMPUS`) merupakan simulasi internal prototype dan bukan integrasi resmi dengan sistem UIN Sunan Gunung Djati Bandung, PTIPD, maupun payment gateway eksternal.
+> **Catatan:** Verifikasi mahasiswa adalah proses verifikasi internal GigsKampus (bukan integrasi resmi UIN SGD Bandung/PTIPD). Payment gateway mendukung konfigurasi provider HMAC melalui environment variables; bila belum dikonfigurasi, sistem secara eksplisit menampilkan status gateway belum dikonfigurasi dan menolak konfirmasi pembayaran sepihak.
 
 ---
 
@@ -50,14 +56,14 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
 | Framework | Next.js `14.2.35` (App Router), React `18.3`, TypeScript `5.7` |
 | Styling & Ikon | Tailwind CSS `3.4`, Lucide React |
 | Database & ORM | SQLite + Prisma `6.19` |
-| Autentikasi | `bcryptjs` + HMAC-SHA256 Signed `HttpOnly` Cookie |
+| Autentikasi & Webhook | `bcryptjs` + HMAC-SHA256 (`lib/session.ts`, `lib/payment/provider.ts`) |
 | Pengujian | Vitest `3.2` (unit tests) + Node.js E2E API & SSR test runner |
 
 ---
 
 ## Persyaratan
 
-- **Node.js** 18.17+ (disarankan Node.js 20 atau 22/24)
+- **Node.js** 18.17+ (disarankan Node.js 20+)
 - **npm**
 
 ---
@@ -76,10 +82,13 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
    Copy-Item .env.example .env
    ```
 
-   Isi `.env`:
+   Konfigurasi `.env`:
    ```env
    DATABASE_URL="file:./dev.db"
    AUTH_SECRET="ganti-dengan-secret-acak-minimal-32-karakter"
+   PAYMENT_GATEWAY_PROVIDER=""
+   PAYMENT_GATEWAY_SERVER_KEY=""
+   PAYMENT_WEBHOOK_SECRET=""
    ```
 
 2. **Install dependensi:**
@@ -94,15 +103,13 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
    npm run db:setup
    ```
 
-   *(Setara dengan `npx prisma generate`, `npx prisma migrate deploy`, dan `npm run db:seed`.)*
-
 4. **Jalankan server pengembangan:**
 
    ```bash
    npm run dev
    ```
 
-   Buka [http://localhost:3000](http://localhost:3000) di browser.
+   Buka [http://localhost:3000](http://localhost:3000).
 
 5. **Build & jalankan mode produksi:**
 
@@ -113,7 +120,7 @@ Dibangun menggunakan **Next.js 14 (App Router)**, **React 18**, **TypeScript**, 
 
 ---
 
-## Akun Demo Simulasi (Hasil Seed)
+## Akun Demo (Hasil Seed)
 
 Semua akun demo menggunakan password: **`Demo123!`**
 
@@ -121,7 +128,7 @@ Semua akun demo menggunakan password: **`Demo123!`**
 | --- | --- | --- | --- |
 | Rafi Pratama | `rafi@mhs.uinsgd.ac.id` | `STUDENT` | `UNVERIFIED` |
 | Nadia Putri | `nadia@student.gigskampus.test` | `STUDENT` | `VERIFIED` |
-| Admin Simulasi GigsKampus | `admin@student.gigskampus.test` | `ADMIN` | `VERIFIED` |
+| Admin GigsKampus | `admin@student.gigskampus.test` | `ADMIN` | `VERIFIED` |
 
 ---
 
@@ -137,6 +144,7 @@ gigskampus/
 │   │   ├── gigs/                 # CRUD jasa & status publikasi ([id])
 │   │   ├── notifications/        # daftar, tandai dibaca, hapus ([id])
 │   │   ├── orders/               # buat pesanan, transisi status ([id]), ulasan ([id]/review)
+│   │   ├── payments/             # pemilihan metode pembayaran & webhook HMAC (/webhook)
 │   │   ├── upload/               # unggah gambar dengan validasi magic bytes
 │   │   ├── uploads/[folder]/[filename]/ # penyajian file lokal aman
 │   │   └── verification/         # pengajuan mahasiswa & pemeriksaan admin ([id])
@@ -144,14 +152,14 @@ gigskampus/
 │   │   ├── gigs/                 # daftar jasa, tambah (/new), edit (/[id]/edit)
 │   │   ├── messages/             # obrolan antar-mahasiswa
 │   │   ├── notifications/        # pusat notifikasi
-│   │   ├── orders/               # daftar pesanan & detail pesanan (/[id])
+│   │   ├── orders/               # daftar pesanan, detail (/[id]), checkout (/[id]/payment)
 │   │   ├── profile/              # pengaturan profil & ubah password
 │   │   ├── verification/         # status verifikasi & panel admin
 │   │   ├── layout.tsx            # layout sidebar + badge unread
 │   │   ├── loading.tsx           # skeleton loading state
 │   │   └── page.tsx              # ringkasan dashboard
 │   ├── gigs/                     # katalog publik (/gigs) & detail jasa (/gigs/[id])
-│   ├── login/                    # halaman login simulasi
+│   ├── login/                    # halaman login
 │   ├── register/                 # redirect ke /login
 │   ├── error.tsx                 # error boundary global
 │   ├── not-found.tsx             # halaman 404 custom
@@ -159,6 +167,7 @@ gigskampus/
 │   └── globals.css
 ├── components/                   # komponen UI & client interaktif
 ├── lib/
+│   ├── payment/provider.ts       # abstraksi payment gateway & verifikasi signature HMAC
 │   ├── activity.ts               # helper pencatatan ActivityLog & Notification
 │   ├── auth.ts                   # helper getCurrentUser & SAFE_USER_SELECT
 │   ├── constants.ts              # enum status, metadata badge, format Rupiah & tanggal
@@ -166,12 +175,12 @@ gigskampus/
 │   ├── session.ts                # HMAC-SHA256 session token & bcrypt helper
 │   └── validation.ts             # validator input & sanitasi URL/redirect
 ├── prisma/
-│   ├── migrations/               # migrasi SQLite Prisma
-│   ├── schema.prisma             # 11 model database
+│   ├── migrations/               # 3 migrasi SQLite Prisma
+│   ├── schema.prisma             # 12 model database
 │   └── seed.mjs                  # data awal kategori, akun, jasa, pesanan, ulasan & chat
 ├── tests/
 │   ├── unit/                     # unit tests Vitest (validation, session, constants)
-│   └── api-e2e.mjs               # pengujian E2E API & SSR pada database terisolasi
+│   └── api-e2e.mjs               # pengujian E2E API, pembayaran webhook & SSR
 ├── middleware.ts                 # proteksi rute /dashboard/*
 ├── next.config.mjs               # konfigurasi Next.js & security headers
 └── vitest.config.ts              # konfigurasi Vitest
@@ -181,9 +190,9 @@ gigskampus/
 
 ## Skema Database (`prisma/schema.prisma`)
 
-Database SQLite terdiri dari 11 model:
+Database SQLite terdiri dari 12 model:
 - `User`, `Category`, `Gig`
-- `Order`, `OrderStatusHistory`, `Review`
+- `Order`, `Payment`, `OrderStatusHistory`, `Review`
 - `Conversation`, `Message`
 - `Notification`, `ActivityLog`, `VerificationRequest`
 
@@ -197,7 +206,7 @@ Database SQLite terdiri dari 11 model:
 | `npm run lint` | Pemeriksaan linting ESLint (`next lint`) |
 | `npm test` | Menjalankan seluruh unit test Vitest (`tests/unit/*.test.ts`) |
 | `npm run build` | Build produksi Next.js |
-| `npm run test:api` | Menjalankan 11 rangkaian uji E2E API & SSR terhadap database SQLite terisolasi (`prisma/test-e2e.db` yang otomatis dibersihkan selesai pengujian; pastikan sudah menjalankan `npm run build` sebelumnya) |
+| `npm run test:api` | Menjalankan 11 rangkaian uji E2E API, pembayaran webhook HMAC, & SSR terhadap database SQLite terisolasi (`prisma/test-e2e.db`; pastikan sudah menjalankan `npm run build` sebelumnya) |
 
 ```bash
 npm run typecheck

@@ -72,14 +72,14 @@ async function main() {
       verificationStatus: "VERIFIED"
     },
     {
-      name: "Admin Simulasi GigsKampus",
+      name: "Admin GigsKampus",
       email: "admin@student.gigskampus.test",
       passwordHash: demoPasswordHash,
       studentId: "ADM-001",
       university: "UIN Sunan Gunung Djati Bandung",
-      faculty: "Pengelola Prototype",
-      major: "Administrasi Simulasi",
-      bio: "Akun pemeriksa simulasi untuk meninjau pengajuan verifikasi mahasiswa.",
+      faculty: "Pengelola Platform",
+      major: "Administrasi Internal",
+      bio: "Akun pemeriksa internal untuk meninjau pengajuan verifikasi mahasiswa.",
       role: "ADMIN",
       verificationStatus: "VERIFIED"
     }
@@ -190,26 +190,25 @@ async function main() {
           revisionsUsed: 0,
           brief: "Poster kegiatan Seminar Nasional Informatika UIN SGD dengan warna biru navy dan oranye.",
           notes: "Mohon sertakan ruang logo himpunan di bagian atas.",
-          status: "IN_PROGRESS",
+          paymentMethod: "VIRTUAL_ACCOUNT",
+          paymentStatus: "PENDING",
+          status: "PENDING_PAYMENT",
+          payment: {
+            create: {
+              paymentReference: "PAY-GK-2026-001",
+              amount: posterGig.price,
+              paymentMethod: "VIRTUAL_ACCOUNT",
+              paymentStatus: "PENDING",
+              provider: "UNCONFIGURED"
+            }
+          },
           statusHistory: {
             create: [
               {
                 actorId: rafi.id,
                 fromStatus: null,
-                toStatus: "WAITING_CONFIRMATION",
-                note: "Pesanan dibuat oleh pembeli."
-              },
-              {
-                actorId: nadia.id,
-                fromStatus: "WAITING_CONFIRMATION",
-                toStatus: "ACCEPTED",
-                note: "Pesanan diterima oleh penyedia jasa."
-              },
-              {
-                actorId: nadia.id,
-                fromStatus: "ACCEPTED",
-                toStatus: "IN_PROGRESS",
-                note: "Pengerjaan desain dimulai."
+                toStatus: "PENDING_PAYMENT",
+                note: "Pesanan dibuat oleh pembeli dan menunggu pembayaran."
               }
             ]
           }
@@ -231,18 +230,36 @@ async function main() {
           notes: "Responsif untuk tampilan HP panitia dan peserta.",
           deliveryNote: "Landing page selesai dibuat dan sudah diuji pada desktop serta mobile.",
           deliveryUrl: "https://example.com/preview-festkom-2026",
+          paymentMethod: "VIRTUAL_ACCOUNT",
+          paymentStatus: "PAID",
           status: "COMPLETED",
+          payment: {
+            create: {
+              paymentReference: "PAY-GK-2026-002",
+              amount: webGig.price,
+              paymentMethod: "VIRTUAL_ACCOUNT",
+              paymentStatus: "PAID",
+              provider: "DEMO_SEED",
+              paidAt: new Date()
+            }
+          },
           statusHistory: {
             create: [
               {
                 actorId: nadia.id,
                 fromStatus: null,
-                toStatus: "WAITING_CONFIRMATION",
+                toStatus: "PENDING_PAYMENT",
                 note: "Pesanan dibuat oleh pembeli."
               },
               {
+                actorId: nadia.id,
+                fromStatus: "PENDING_PAYMENT",
+                toStatus: "WAITING_SELLER",
+                note: "Pembayaran terverifikasi."
+              },
+              {
                 actorId: rafi.id,
-                fromStatus: "WAITING_CONFIRMATION",
+                fromStatus: "WAITING_SELLER",
                 toStatus: "ACCEPTED",
                 note: "Pesanan diterima oleh penyedia jasa."
               },
@@ -284,10 +301,10 @@ async function main() {
         data: [
           {
             userId: rafi.id,
-            title: "Pekerjaan Dimulai",
-            message: `Nadia Putri sedang mengerjakan pesanan ${activeOrder.orderCode} (${posterGig.title}).`,
-            type: "ORDER_STARTED",
-            link: `/dashboard/orders/${activeOrder.id}`
+            title: "Menunggu Pembayaran Pesanan",
+            message: `Pesanan ${activeOrder.orderCode} (${posterGig.title}) menunggu pemilihan metode & pembayaran.`,
+            type: "ORDER_CREATED",
+            link: `/dashboard/orders/${activeOrder.id}/payment`
           },
           {
             userId: rafi.id,
@@ -298,9 +315,9 @@ async function main() {
           },
           {
             userId: nadia.id,
-            title: "Pesanan Aktif Sedang Dikerjakan",
-            message: `Pesanan ${activeOrder.orderCode} dari Rafi Pratama berstatus Sedang Dikerjakan.`,
-            type: "ORDER_STARTED",
+            title: "Pesanan Baru Masuk",
+            message: `Rafi Pratama membuat pesanan ${activeOrder.orderCode} (${posterGig.title}).`,
+            type: "ORDER_NEW",
             link: `/dashboard/orders/${activeOrder.id}`
           }
         ]
@@ -311,7 +328,7 @@ async function main() {
           {
             userId: rafi.id,
             type: "ACCOUNT_CREATED",
-            description: "Akun simulasi berhasil dibuat di GigsKampus.",
+            description: "Akun berhasil dibuat di GigsKampus.",
             link: "/dashboard/profile"
           },
           {
@@ -328,9 +345,9 @@ async function main() {
           },
           {
             userId: nadia.id,
-            type: "ORDER_ACCEPTED",
-            description: `Menerima pesanan ${activeOrder.orderCode} (${posterGig.title}).`,
-            link: `/dashboard/orders/${activeOrder.id}`
+            type: "ORDER_CREATED",
+            description: `Menyelesaikan pesanan ${completedOrder.orderCode} (${webGig.title}).`,
+            link: `/dashboard/orders/${completedOrder.id}`
           }
         ]
       });

@@ -28,6 +28,7 @@ interface GigFormProps {
     title: string;
     categoryId: string;
     description: string;
+    additionalInfo: string | null;
     price: number;
     deliveryDays: number;
     revisions: number;
@@ -44,6 +45,9 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
     initialData?.categoryId ?? categories[0]?.id ?? ""
   );
   const [description, setDescription] = useState(initialData?.description ?? "");
+  const [additionalInfo, setAdditionalInfo] = useState(
+    initialData?.additionalInfo ?? ""
+  );
   const [price, setPrice] = useState(String(initialData?.price ?? 50000));
   const [deliveryDays, setDeliveryDays] = useState(
     String(initialData?.deliveryDays ?? 3)
@@ -129,6 +133,7 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
           title,
           categoryId,
           description,
+          additionalInfo,
           price: Number(price),
           deliveryDays: Number(deliveryDays),
           revisions: Number(revisions),
@@ -365,6 +370,21 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Jelaskan ruang lingkup layanan, deliverable, dan syarat pengerjaan..."
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="gig-additional" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
+            Informasi Tambahan yang Diperlukan Pembeli (Opsional)
+          </label>
+          <textarea
+            id="gig-additional"
+            maxLength={500}
+            rows={2}
+            value={additionalInfo}
+            onChange={(e) => setAdditionalInfo(e.target.value)}
+            placeholder="Contoh: Sertakan referensi warna, ukuran file, atau link materi."
             className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
           />
         </div>

@@ -12,9 +12,11 @@ import {
   Power,
   RotateCcw,
   Search,
+  Star,
   Trash2
 } from "lucide-react";
 import {
+  formatDateID,
   formatRupiah,
   GIG_STATUS_META,
   type GigStatus
@@ -32,6 +34,8 @@ export interface ManagedGig {
   thumbnailUrl: string | null;
   status: string;
   isActive: boolean;
+  createdAt: string;
+  avgRating?: number | null;
   categoryId: string;
   category: { id: string; name: string; slug: string };
   _count: { orders: number; reviews: number };
@@ -40,13 +44,13 @@ export interface ManagedGig {
 export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
   const [gigs, setGigs] = useState<ManagedGig[]>(initialGigs);
   const [filter, setFilter] = useState<string>("ALL");
-  const [search, setSearch] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [confirmTarget, setConfirmTarget] = useState<ManagedGig | null>(null);
 
-  const normalizedSearch = search.trim().toLowerCase();
+  const normalizedSearch = searchQuery.trim().toLowerCase();
   const filteredGigs = gigs.filter((g) => {
     const matchesStatus = filter === "ALL" || g.status === filter;
     const matchesSearch =
@@ -78,7 +82,13 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
         return;
       }
 
-      setGigs((prev) => prev.map((item) => (item.id === gig.id ? data.gig! : item)));
+      setGigs((prev) =>
+        prev.map((item) =>
+          item.id === gig.id
+            ? { ...item, ...data.gig!, avgRating: item.avgRating }
+            : item
+        )
+      );
       setSuccess(
         `Status "${gig.title}" diubah menjadi ${GIG_STATUS_META[nextStatus].label}.`
       );
@@ -133,37 +143,34 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
     { key: "ALL", label: `Semua (${gigs.length})` },
     {
       key: "PUBLISHED",
-      label: `Published (${gigs.filter((g) => g.status === "PUBLISHED").length})`
+      label: `Dipublikasikan (${gigs.filter((g) => g.status === "PUBLISHED").length})`
     },
     { key: "DRAFT", label: `Draft (${gigs.filter((g) => g.status === "DRAFT").length})` },
     {
       key: "INACTIVE",
-      label: `Inactive (${gigs.filter((g) => g.status === "INACTIVE").length})`
+      label: `Nonaktif (${gigs.filter((g) => g.status === "INACTIVE").length})`
     },
     {
       key: "ARCHIVED",
-      label: `Archived (${gigs.filter((g) => g.status === "ARCHIVED").length})`
+      label: `Diarsipkan (${gigs.filter((g) => g.status === "ARCHIVED").length})`
     }
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setFilter(tab.key)}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                filter === tab.key
-                  ? "border-[#2862dc] bg-[#2862dc] text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-[#245bd6]"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="relative w-full sm:max-w-xs">
+          <Search
+            size={16}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari judul atau kategori jasa..."
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs outline-none focus:border-[#2862dc]"
+          />
         </div>
 
         <Link
@@ -175,21 +182,22 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
         </Link>
       </div>
 
-      {gigs.length > 0 && (
-        <div className="relative max-w-md">
-          <Search
-            size={15}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari judul atau kategori jasa Anda..."
-            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-xs outline-none transition focus:border-[#2862dc]"
-          />
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setFilter(tab.key)}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+              filter === tab.key
+                ? "border-[#2862dc] bg-[#2862dc] text-white"
+                : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-[#245bd6]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
@@ -272,8 +280,15 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    {gig._count.orders} pesanan • {gig._count.reviews} ulasan
+                  <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-500">
+                    <span>{gig._count.orders} pesanan</span>
+                    {gig.avgRating !== null && gig.avgRating !== undefined && (
+                      <span className="inline-flex items-center gap-0.5 text-amber-600">
+                        <Star size={11} className="fill-amber-400 text-amber-400" />
+                        {gig.avgRating.toFixed(1)}
+                      </span>
+                    )}
+                    <span>• {formatDateID(gig.createdAt)}</span>
                   </span>
 
                   <div className="flex flex-wrap items-center gap-1.5">

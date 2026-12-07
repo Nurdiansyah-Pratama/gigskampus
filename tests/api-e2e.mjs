@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -7,6 +8,7 @@ const PORT = 3105;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const TEST_DB_FILE = path.join(process.cwd(), "prisma", "test-e2e.db");
 const TEST_DB_URL = "file:./test-e2e.db";
+const WEBHOOK_SECRET = "gigskampus-test-webhook-secret-32-chars-min";
 
 const uploadedFilesToCleanup = [];
 
@@ -102,11 +104,21 @@ async function waitForServerReady(timeoutMs = 30000) {
   throw new Error("Next.js test server did not become ready in time.");
 }
 
+function signWebhookBody(rawBody) {
+  return crypto
+    .createHmac("sha256", WEBHOOK_SECRET)
+    .update(rawBody)
+    .digest("hex");
+}
+
 async function runTests() {
   const env = {
     ...process.env,
     DATABASE_URL: TEST_DB_URL,
-    AUTH_SECRET: "gigskampus-e2e-test-secret-key-at-least-32-chars"
+    AUTH_SECRET: "gigskampus-e2e-test-secret-key-at-least-32-chars",
+    PAYMENT_GATEWAY_PROVIDER: "MOCK_HMAC",
+    PAYMENT_GATEWAY_SERVER_KEY: "test-server-key",
+    PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET
   };
 
   // Fresh isolated SQLite DB
@@ -123,11 +135,6 @@ async function runTests() {
     env,
     shell: true,
     stdio: "pipe"
-  });
-
-  let serverLogs = "";
-  server.stderr.on("data", (d) => {
-    serverLogs += d.toString();
   });
 
   try {
@@ -153,6 +160,7 @@ async function runTests() {
 
       assert.equal((await guest.req("/api/auth/me")).status, 401);
       assert.equal((await guest.req("/api/orders")).status, 401);
+      assert.equal((await guest.req("/api/payments", { method: "POST", body: {} })).status, 401);
       assert.equal((await guest.req("/api/conversations")).status, 401);
       assert.equal((await guest.req("/api/notifications")).status, 401);
       assert.equal((await guest.req("/api/verification")).status, 401);
@@ -248,7 +256,6 @@ async function runTests() {
       });
       assert.equal(okPw.status, 200);
 
-      // Revert password back
       const revertPw = await rafi.req("/api/auth/password", {
         method: "PATCH",
         body: { currentPassword: "NewDemo456!", newPassword: "Demo123!" }
@@ -267,7 +274,6 @@ async function runTests() {
       const fakeRes = await rafi.req("/api/upload", { method: "POST", body: fakeForm });
       assert.equal(fakeRes.status, 400);
 
-      // Minimal valid 1x1 PNG buffer
       const pngBase64 =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Z0lQAAAAASUVORK5CYII=";
       const pngBytes = Buffer.from(pngBase64, "base64");
@@ -300,12 +306,13 @@ async function runTests() {
     const categoriesRes = await guest.req("/api/categories");
     const firstCatId = categoriesRes.data.categories[0].id;
 
-    await test("Gigs CRUD, quick status toggle, ownership 403, and delete vs archive", async () => {
+    await test("Gigs CRUD, additionalInfo, quick status toggle, ownership 403, and delete vs archive", async () => {
       const draftRes = await rafi.req("/api/gigs", {
         method: "POST",
         body: {
           title: "Jasa Uji Coba Otomatis Draft",
           description: "Deskripsi lengkap layanan uji coba untuk verifikasi CRUD GigsKampus.",
+          additionalInfo: "Sertakan referensi warna dan ukuran file.",
           categoryId: firstCatId,
           price: 75000,
           deliveryDays: 2,
@@ -316,26 +323,21 @@ async function runTests() {
       assert.equal(draftRes.status, 201);
       createdGigId = draftRes.data.gig.id;
 
-      // Hidden from non-owner while DRAFT
       assert.equal((await nadia.req(`/api/gigs/${createdGigId}`)).status, 404);
-      // Visible to owner
       assert.equal((await rafi.req(`/api/gigs/${createdGigId}`)).status, 200);
 
-      // Invalid quick status returns 400 with status error
       const badStatus = await rafi.req(`/api/gigs/${createdGigId}`, {
         method: "PATCH",
         body: { status: "NOT_A_STATUS" }
       });
       assert.equal(badStatus.status, 400);
 
-      // Cross-user edit forbidden
       const crossEdit = await nadia.req(`/api/gigs/${createdGigId}`, {
         method: "PATCH",
         body: { status: "PUBLISHED" }
       });
       assert.equal(crossEdit.status, 403);
 
-      // Publish via quick status toggle
       const pubRes = await rafi.req(`/api/gigs/${createdGigId}`, {
         method: "PATCH",
         body: { status: "PUBLISHED" }
@@ -344,12 +346,10 @@ async function runTests() {
       assert.equal(pubRes.data.gig.status, "PUBLISHED");
       assert.equal(pubRes.data.gig.isActive, true);
 
-      // Now visible in public search
       const searchRes = await guest.req("/api/gigs?q=Otomatis&maxPrice=100000&sort=price_asc");
       assert.equal(searchRes.status, 200);
       assert.ok(searchRes.data.gigs.some((g) => g.id === createdGigId));
 
-      // Create & delete a gig with zero orders -> permanent delete
       const tempGig = await rafi.req("/api/gigs", {
         method: "POST",
         body: {
@@ -372,7 +372,7 @@ async function runTests() {
 
     let mainOrderId = "";
 
-    await test("Full Order Lifecycle: self-order block, cancel refund, XSS deliveryUrl block, revision, complete & review", async () => {
+    await test("Full Order & Payment Lifecycle: checkout, HMAC webhook, idempotency, XSS deliveryUrl block, revision, complete & review", async () => {
       // Self-order blocked
       const selfOrder = await rafi.req("/api/orders", {
         method: "POST",
@@ -383,22 +383,23 @@ async function runTests() {
       });
       assert.equal(selfOrder.status, 400);
 
-      // Cancel flow with SIMULATED_REFUNDED check
+      // Cancel unpaid order -> CANCELLED & EXPIRED payment
       const cancelOrder = await nadia.req("/api/orders", {
         method: "POST",
         body: {
           gigId: createdGigId,
-          brief: "Pesanan uji coba untuk langsung dibatalkan oleh pembeli."
+          brief: "Pesanan uji coba untuk langsung dibatalkan sebelum dibayar."
         }
       });
       assert.equal(cancelOrder.status, 201);
+      assert.equal(cancelOrder.data.order.status, "PENDING_PAYMENT");
       const cancelled = await nadia.req(`/api/orders/${cancelOrder.data.order.id}`, {
         method: "PATCH",
         body: { action: "CANCEL", note: "Berubah pikiran." }
       });
       assert.equal(cancelled.status, 200);
       assert.equal(cancelled.data.order.status, "CANCELLED");
-      assert.equal(cancelled.data.order.paymentStatus, "SIMULATED_REFUNDED");
+      assert.equal(cancelled.data.order.paymentStatus, "EXPIRED");
 
       // Main order lifecycle
       const orderRes = await nadia.req("/api/orders", {
@@ -410,9 +411,87 @@ async function runTests() {
       });
       assert.equal(orderRes.status, 201);
       mainOrderId = orderRes.data.order.id;
+      const paymentReference = orderRes.data.order.payment.paymentReference;
 
       // Admin (non-participant) cannot access order
       assert.equal((await admin.req(`/api/orders/${mainOrderId}`)).status, 404);
+
+      // Seller cannot ACCEPT before payment is verified
+      const earlyAccept = await rafi.req(`/api/orders/${mainOrderId}`, {
+        method: "PATCH",
+        body: { action: "ACCEPT" }
+      });
+      assert.equal(earlyAccept.status, 400);
+
+      // Buyer selects payment method QRIS via /api/payments
+      const paySelect = await nadia.req("/api/payments", {
+        method: "POST",
+        body: { orderId: mainOrderId, paymentMethod: "QRIS" }
+      });
+      assert.equal(paySelect.status, 200);
+      assert.equal(paySelect.data.payment.paymentMethod, "QRIS");
+      assert.equal(paySelect.data.payment.paymentStatus, "WAITING_FOR_PAYMENT");
+
+      // Payment checkout page renders for buyer
+      const payPage = await nadia.req(`/dashboard/orders/${mainOrderId}/payment`);
+      assert.equal(payPage.status, 200);
+      assert.ok(payPage.data.includes(paymentReference));
+
+      // Webhook rejects invalid signature (401)
+      const webhookPayload = JSON.stringify({
+        paymentReference,
+        amount: 75000,
+        status: "PAID",
+        providerTransactionId: "TXN-TEST-001"
+      });
+      const badSig = await guest.req("/api/payments/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-payment-signature": "invalid-signature"
+        },
+        body: webhookPayload
+      });
+      assert.equal(badSig.status, 401);
+
+      // Webhook rejects amount mismatch (400)
+      const wrongAmtBody = JSON.stringify({
+        paymentReference,
+        amount: 1000,
+        status: "PAID"
+      });
+      const wrongAmt = await guest.req("/api/payments/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-payment-signature": signWebhookBody(wrongAmtBody)
+        },
+        body: wrongAmtBody
+      });
+      assert.equal(wrongAmt.status, 400);
+
+      // Valid signed PAID webhook transitions order -> WAITING_SELLER
+      const okWebhook = await guest.req("/api/payments/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-payment-signature": signWebhookBody(webhookPayload)
+        },
+        body: webhookPayload
+      });
+      assert.equal(okWebhook.status, 200);
+
+      // Duplicate PAID webhook is idempotent
+      const dupWebhook = await guest.req("/api/payments/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-payment-signature": signWebhookBody(webhookPayload)
+        },
+        body: webhookPayload
+      });
+      assert.equal(dupWebhook.status, 200);
+      assert.equal(dupWebhook.data.idempotent, true);
 
       // Seller accepts & starts work
       assert.equal(
@@ -511,7 +590,6 @@ async function runTests() {
     });
 
     await test("Student Messaging API (start chat, send, read receipts, isolation)", async () => {
-      // Create/open conversation from order
       const convRes = await nadia.req("/api/conversations", {
         method: "POST",
         body: {
@@ -522,13 +600,11 @@ async function runTests() {
       assert.ok(convRes.status === 200 || convRes.status === 201);
       const convId = convRes.data.conversation.id;
 
-      // Admin cannot view Rafi-Nadia conversation
       assert.equal(
         (await admin.req(`/api/conversations/${convId}/messages`)).status,
         404
       );
 
-      // Rafi lists conversations & reads thread
       const rafiInbox = await rafi.req("/api/conversations");
       assert.equal(rafiInbox.status, 200);
       const targetConv = rafiInbox.data.conversations.find((c) => c.id === convId);
@@ -539,12 +615,10 @@ async function runTests() {
       assert.equal(thread.status, 200);
       assert.ok(thread.data.messages.length >= 1);
 
-      // After reading, unreadCount becomes 0
       const rafiInboxAfter = await rafi.req("/api/conversations");
       const targetAfter = rafiInboxAfter.data.conversations.find((c) => c.id === convId);
       assert.equal(targetAfter.unreadCount, 0);
 
-      // Rafi replies
       const reply = await rafi.req(`/api/conversations/${convId}/messages`, {
         method: "POST",
         body: { content: "Sama-sama Nadia, senang bisa membantu!" }
@@ -559,13 +633,12 @@ async function runTests() {
           studentId: "1227050101",
           faculty: "Sains dan Teknologi",
           major: "Teknik Informatika",
-          documentNote: "KTM simulasi UIN SGD angkatan 2022 aktif."
+          documentNote: "KTM UIN SGD angkatan 2022 aktif."
         }
       });
       assert.equal(sub1.status, 201);
       const reqId1 = sub1.data.request.id;
 
-      // Duplicate pending submission rejected
       const dupSub = await rafi.req("/api/verification", {
         method: "POST",
         body: {
@@ -577,14 +650,12 @@ async function runTests() {
       });
       assert.equal(dupSub.status, 400);
 
-      // Non-admin cannot review
       const nonAdminReview = await nadia.req(`/api/verification/${reqId1}`, {
         method: "PATCH",
         body: { decision: "VERIFIED" }
       });
       assert.equal(nonAdminReview.status, 403);
 
-      // Admin sees notification & rejects first request
       const adminNotifs = await admin.req("/api/notifications");
       assert.ok(
         adminNotifs.data.notifications.some((n) => n.type === "VERIFICATION_PENDING")
@@ -592,23 +663,21 @@ async function runTests() {
 
       const rejectRes = await admin.req(`/api/verification/${reqId1}`, {
         method: "PATCH",
-        body: { decision: "REJECTED", rejectionReason: "Nomor KTM simulasi kurang jelas." }
+        body: { decision: "REJECTED", rejectionReason: "Nomor KTM kurang jelas." }
       });
       assert.equal(rejectRes.status, 200);
 
-      // Student resubmits
       const sub2 = await rafi.req("/api/verification", {
         method: "POST",
         body: {
           studentId: "1227050101",
           faculty: "Sains dan Teknologi",
           major: "Teknik Informatika",
-          documentNote: "KTM simulasi jelas #UIN-2022-1227050101."
+          documentNote: "KTM jelas #UIN-2022-1227050101."
         }
       });
       assert.equal(sub2.status, 201);
 
-      // Admin approves
       const approveRes = await admin.req(`/api/verification/${sub2.data.request.id}`, {
         method: "PATCH",
         body: { decision: "VERIFIED" }
@@ -642,11 +711,10 @@ async function runTests() {
       assert.equal(notFound.status, 404);
       assert.ok(notFound.data.includes("Halaman Tidak Ditemukan"));
 
-      // Authenticated dashboard pages as Rafi
       const dashPages = [
-        { path: "/dashboard", expect: "Pendapatan Simulasi" },
+        { path: "/dashboard", expect: "Pendapatan Selesai" },
         { path: "/dashboard/orders", expect: "Manajemen Pesanan" },
-        { path: `/dashboard/orders/${mainOrderId}`, expect: "Pembayaran (Simulasi)" },
+        { path: `/dashboard/orders/${mainOrderId}`, expect: "Pembayaran" },
         { path: "/dashboard/messages", expect: "Obrolan" },
         { path: "/dashboard/gigs", expect: "Kelola Jasa Mahasiswa" },
         { path: "/dashboard/gigs/new", expect: "Buat Jasa Baru" },
@@ -665,10 +733,9 @@ async function runTests() {
         );
       }
 
-      // Admin verification dashboard page
       const adminVerif = await admin.req("/dashboard/verification");
       assert.equal(adminVerif.status, 200);
-      assert.ok(adminVerif.data.includes("Panel Pemeriksa Admin Simulasi"));
+      assert.ok(adminVerif.data.includes("Panel Pemeriksa Admin"));
     });
 
     await test("Notifications mark-read, delete & logout clears session", async () => {
@@ -705,28 +772,21 @@ async function runTests() {
       assert.equal((await rafi.req("/api/auth/me")).status, 401);
     });
 
-    console.log(`\nAll ${passed} API E2E test suites passed!`);
+    console.log(`\nAll ${passed} API & SSR E2E test suites passed!`);
   } finally {
     if (server.pid) {
       if (process.platform === "win32") {
-        await runShell(`taskkill /pid ${server.pid} /t /f`, process.env).catch(
-          () => {}
-        );
+        await runShell(`taskkill /pid ${server.pid} /t /f`, process.env).catch(() => {});
       } else {
         server.kill("SIGTERM");
       }
     }
 
-    // Small pause for file handles to release on Windows
     await new Promise((r) => setTimeout(r, 500));
     await fs.rm(TEST_DB_FILE, { force: true }).catch(() => {});
     await fs.rm(`${TEST_DB_FILE}-journal`, { force: true }).catch(() => {});
     for (const filePath of uploadedFilesToCleanup) {
       await fs.rm(filePath, { force: true }).catch(() => {});
-    }
-
-    if (serverLogs.trim()) {
-      // Only printed if needed for diagnostics
     }
   }
 }

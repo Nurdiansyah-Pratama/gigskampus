@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { GigManager } from "@/components/GigManager";
+import { GigManager, type ManagedGig } from "@/components/GigManager";
 
 export default async function DashboardGigsPage() {
   const user = await getCurrentUser();
@@ -14,9 +14,31 @@ export default async function DashboardGigsPage() {
     orderBy: { createdAt: "desc" },
     include: {
       category: { select: { id: true, name: true, slug: true } },
+      reviews: { select: { rating: true } },
       _count: { select: { orders: true, reviews: true } }
     }
   });
+
+  const serialized: ManagedGig[] = myGigs.map((g) => ({
+    id: g.id,
+    title: g.title,
+    slug: g.slug,
+    description: g.description,
+    price: g.price,
+    deliveryDays: g.deliveryDays,
+    revisions: g.revisions,
+    thumbnailUrl: g.thumbnailUrl,
+    status: g.status,
+    isActive: g.isActive,
+    createdAt: g.createdAt.toISOString(),
+    avgRating:
+      g.reviews.length > 0
+        ? g.reviews.reduce((s, r) => s + r.rating, 0) / g.reviews.length
+        : null,
+    categoryId: g.categoryId,
+    category: g.category,
+    _count: g._count
+  }));
 
   return (
     <div className="space-y-6">
@@ -32,7 +54,7 @@ export default async function DashboardGigsPage() {
         </p>
       </div>
 
-      <GigManager initialGigs={myGigs} />
+      <GigManager initialGigs={serialized} />
     </div>
   );
 }

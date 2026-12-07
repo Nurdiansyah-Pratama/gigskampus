@@ -6,6 +6,9 @@ import {
   GIG_STATUS_META,
   ORDER_STATUSES,
   ORDER_STATUS_META,
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_META,
+  PAYMENT_STATUSES,
   PAYMENT_STATUS_META
 } from "@/lib/constants";
 
@@ -21,14 +24,18 @@ describe("constants and formatting helpers", () => {
     expect(getInitials("   ")).toBe("?");
   });
 
-  it("defines metadata for every gig, order, and payment status", () => {
+  it("defines metadata for every gig, order, payment status, and payment method", () => {
     for (const status of GIG_STATUSES) {
       expect(GIG_STATUS_META[status]?.label).toBeTruthy();
     }
     for (const status of ORDER_STATUSES) {
       expect(ORDER_STATUS_META[status]?.label).toBeTruthy();
     }
-    expect(PAYMENT_STATUS_META.SIMULATED_PAID.label).toBeTruthy();
-    expect(PAYMENT_STATUS_META.SIMULATED_REFUNDED.label).toBeTruthy();
+    for (const status of PAYMENT_STATUSES) {
+      expect(PAYMENT_STATUS_META[status]?.label).toBeTruthy();
+    }
+    for (const method of PAYMENT_METHODS) {
+      expect(PAYMENT_METHOD_META[method]?.label).toBeTruthy();
+    }
   });
 });

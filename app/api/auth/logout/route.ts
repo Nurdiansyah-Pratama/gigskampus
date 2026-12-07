@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
     request.nextUrl.protocol === "https:";
 
   const response = NextResponse.json(
-    { message: "Berhasil keluar dari sesi simulasi." },
+    { message: "Berhasil keluar dari sesi." },
     { status: 200 }
   );
 

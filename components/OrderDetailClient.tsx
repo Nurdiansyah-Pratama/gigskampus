@@ -19,8 +19,7 @@ import {
   formatRupiah,
   ORDER_STATUS_META,
   PAYMENT_METHOD_LABELS,
-  PAYMENT_STATUS_META,
-  type OrderStatus
+  PAYMENT_STATUS_META
 } from "@/lib/constants";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { StartChatButton } from "@/components/StartChatButton";
@@ -102,7 +101,7 @@ export function OrderDetailClient({
 
   const isBuyer = order.buyerId === currentUserId;
   const isSeller = order.sellerId === currentUserId;
-  const statusMeta = ORDER_STATUS_META[order.status as OrderStatus] ?? {
+  const statusMeta = ORDER_STATUS_META[order.status] ?? {
     label: order.status,
     className: "bg-slate-100 text-slate-700"
   };
@@ -112,6 +111,9 @@ export function OrderDetailClient({
   };
   const paymentMethodLabel =
     PAYMENT_METHOD_LABELS[order.paymentMethod] ?? order.paymentMethod;
+
+  const isPaid =
+    order.paymentStatus === "PAID" || order.paymentStatus === "SIMULATED_PAID";
 
   const latestRevisionEntry =
     order.status === "REVISION_REQUESTED"
@@ -198,7 +200,7 @@ export function OrderDetailClient({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          href="/dashboard/orders"
+          href={`/dashboard/orders?role=${isSeller ? "seller" : "buyer"}`}
           className="inline-flex items-center gap-1.5 text-xs font-bold text-[#245bd6] hover:underline"
         >
           <ArrowLeft size={14} />
@@ -348,7 +350,8 @@ export function OrderDetailClient({
             <section className="rounded-[20px] border border-slate-200/80 bg-white p-6 shadow-sm">
               <h2 className="text-base font-black text-[#182b5b]">Aksi Penyedia Jasa</h2>
 
-              {order.status === "WAITING_CONFIRMATION" && (
+              {(order.status === "WAITING_CONFIRMATION" ||
+                order.status === "WAITING_SELLER") && (
                 <div className="mt-4 space-y-4">
                   <button
                     type="button"
@@ -448,6 +451,7 @@ export function OrderDetailClient({
 
               {![
                 "WAITING_CONFIRMATION",
+                "WAITING_SELLER",
                 "ACCEPTED",
                 "IN_PROGRESS",
                 "REVISION_REQUESTED"
@@ -464,9 +468,20 @@ export function OrderDetailClient({
             <section className="rounded-[20px] border border-slate-200/80 bg-white p-6 shadow-sm">
               <h2 className="text-base font-black text-[#182b5b]">Aksi Pembeli</h2>
 
-              {(order.status === "WAITING_CONFIRMATION" ||
+              {(order.status === "PENDING_PAYMENT" ||
+                order.status === "WAITING_CONFIRMATION" ||
+                order.status === "WAITING_SELLER" ||
                 order.status === "ACCEPTED") && (
-                <div className="mt-4">
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  {order.status === "PENDING_PAYMENT" && !isPaid && (
+                    <Link
+                      href={`/dashboard/orders/${order.id}/payment`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2862dc] px-5 py-2.5 text-xs font-extrabold text-white hover:bg-[#1e53c5]"
+                    >
+                      <CreditCard size={14} />
+                      <span>Lanjutkan Pembayaran</span>
+                    </Link>
+                  )}
                   <button
                     type="button"
                     disabled={busy}
@@ -478,7 +493,7 @@ export function OrderDetailClient({
                 </div>
               )}
 
-              {order.status === "WAITING_RESULT" && (
+              {(order.status === "WAITING_RESULT" || order.status === "SUBMITTED") && (
                 <div className="mt-4 space-y-4">
                   <button
                     type="button"
@@ -575,9 +590,12 @@ export function OrderDetailClient({
               )}
 
               {![
+                "PENDING_PAYMENT",
                 "WAITING_CONFIRMATION",
+                "WAITING_SELLER",
                 "ACCEPTED",
                 "WAITING_RESULT",
+                "SUBMITTED",
                 "COMPLETED"
               ].includes(order.status) && (
                 <p className="mt-2 text-xs text-slate-500">
@@ -622,7 +640,7 @@ export function OrderDetailClient({
           <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2 text-sm font-black text-[#182b5b]">
               <CreditCard size={16} className="text-[#2862dc]" />
-              <span>Pembayaran (Simulasi)</span>
+              <span>Pembayaran</span>
             </div>
             <p className="mt-2.5 text-xs text-slate-600">
               Metode: <span className="font-bold text-slate-800">{paymentMethodLabel}</span>
@@ -635,6 +653,17 @@ export function OrderDetailClient({
                 {paymentMeta.label}
               </span>
             </div>
+            {isBuyer &&
+              !isPaid &&
+              order.status !== "CANCELLED" &&
+              order.status !== "REJECTED" && (
+                <Link
+                  href={`/dashboard/orders/${order.id}/payment`}
+                  className="mt-3 inline-flex rounded-xl bg-[#2862dc] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#1e53c5]"
+                >
+                  Kelola Pembayaran
+                </Link>
+              )}
           </div>
 
           <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm">
@@ -646,7 +675,7 @@ export function OrderDetailClient({
               {order.statusHistory.map((h) => (
                 <div key={h.id} className="border-l-2 border-blue-200 pl-3 text-xs">
                   <p className="font-bold text-[#182b5b]">
-                    {ORDER_STATUS_META[h.toStatus as OrderStatus]?.label ?? h.toStatus}
+                    {ORDER_STATUS_META[h.toStatus]?.label ?? h.toStatus}
                   </p>
                   {h.note && <p className="mt-0.5 text-slate-600">{h.note}</p>}
                   <p className="mt-0.5 inline-flex flex-wrap items-center gap-1 text-[10px] text-slate-400">
@@ -664,7 +693,7 @@ export function OrderDetailClient({
       <ConfirmModal
         open={confirmCancel}
         title="Batalkan Pesanan?"
-        description="Pesanan yang sudah dibatalkan tidak dapat dikembalikan ke status aktif dan pembayaran simulasi akan ditandai dikembalikan."
+        description="Pesanan yang sudah dibatalkan tidak dapat dikembalikan ke status aktif."
         confirmLabel="Ya, Batalkan"
         loading={busy}
         onConfirm={() => void runAction("CANCEL")}

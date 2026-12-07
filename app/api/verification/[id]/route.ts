@@ -23,7 +23,7 @@ export async function PATCH(
 
     if (user.role !== "ADMIN") {
       return NextResponse.json(
-        { error: "Hanya admin simulasi yang dapat memeriksa pengajuan verifikasi." },
+        { error: "Hanya admin yang dapat memeriksa pengajuan verifikasi." },
         { status: 403 }
       );
     }
@@ -88,11 +88,11 @@ export async function PATCH(
         userId: target.userId,
         title:
           decision === "VERIFIED"
-            ? "Verifikasi Simulasi Disetujui"
+            ? "Verifikasi Internal Disetujui"
             : "Pengajuan Verifikasi Ditolak",
         message:
           decision === "VERIFIED"
-            ? "Akun Anda kini berstatus Terverifikasi (Simulasi)."
+            ? "Akun Anda kini berstatus Terverifikasi melalui proses internal."
             : `Pengajuan verifikasi ditolak: ${rejectionReason}`,
         type: "VERIFICATION_REVIEWED",
         link: "/dashboard/verification"
@@ -103,7 +103,7 @@ export async function PATCH(
         type: "VERIFICATION_REVIEWED",
         description:
           decision === "VERIFIED"
-            ? "Pengajuan verifikasi simulasi disetujui."
+            ? "Pengajuan verifikasi internal disetujui."
             : `Pengajuan verifikasi ditolak: ${rejectionReason}`,
         link: "/dashboard/verification"
       });

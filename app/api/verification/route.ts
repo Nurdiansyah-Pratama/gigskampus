@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     if (scope === "admin") {
       if (user.role !== "ADMIN") {
         return NextResponse.json(
-          { error: "Hanya admin simulasi yang dapat melihat antrean verifikasi." },
+          { error: "Hanya admin yang dapat melihat antrean verifikasi." },
           { status: 403 }
         );
       }
@@ -90,10 +90,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (currentUser.verificationStatus === "VERIFIED") {
-        throw new VerificationSubmitError(
-          "Akun Anda sudah berstatus Terverifikasi (Simulasi).",
-          400
-        );
+        throw new VerificationSubmitError("Akun Anda sudah berstatus Terverifikasi.", 400);
       }
 
       if (currentUser.verificationStatus === "PENDING") {
@@ -140,7 +137,7 @@ export async function POST(request: NextRequest) {
       await createNotification(tx, {
         userId: user.id,
         title: "Pengajuan Verifikasi Dikirim",
-        message: "Pengajuan verifikasi simulasi Anda sedang menunggu pemeriksaan admin simulasi.",
+        message: "Pengajuan verifikasi Anda sedang menunggu pemeriksaan admin.",
         type: "VERIFICATION_SUBMITTED",
         link: "/dashboard/verification"
       });
@@ -163,7 +160,7 @@ export async function POST(request: NextRequest) {
       await recordActivity(tx, {
         userId: user.id,
         type: "VERIFICATION_SUBMITTED",
-        description: "Mengirim pengajuan verifikasi mahasiswa (simulasi).",
+        description: "Mengirim pengajuan verifikasi mahasiswa internal.",
         link: "/dashboard/verification"
       });
 

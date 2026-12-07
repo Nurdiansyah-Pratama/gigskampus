@@ -42,6 +42,7 @@ export async function GET(
           select: { id: true, name: true, email: true, faculty: true, major: true }
         },
         review: true,
+        payment: true,
         statusHistory: {
           orderBy: { createdAt: "asc" },
           include: { actor: { select: { id: true, name: true } } }
@@ -105,7 +106,8 @@ export async function PATCH(
         where: { id: context.params.id },
         include: {
           buyer: { select: { id: true, name: true } },
-          seller: { select: { id: true, name: true } }
+          seller: { select: { id: true, name: true } },
+          payment: true
         }
       });
 
@@ -128,15 +130,24 @@ export async function PATCH(
       let activityType = "ORDER_UPDATED";
       let activityDesc = "";
       const updateData: Record<string, unknown> = {};
+      let nextPaymentRecordStatus: string | null = null;
+
+      const isOrderPaid =
+        order.payment?.paymentStatus === "PAID" ||
+        order.paymentStatus === "PAID" ||
+        order.paymentStatus === "SIMULATED_PAID";
 
       switch (action) {
         case "ACCEPT": {
           if (!isSeller) {
             throw new OrderActionError("Hanya penjual yang dapat menerima pesanan.", 403);
           }
-          if (order.status !== "WAITING_CONFIRMATION") {
+          if (order.status !== "WAITING_SELLER" && order.status !== "WAITING_CONFIRMATION") {
+            throw new OrderActionError("Pesanan belum siap untuk diterima.", 400);
+          }
+          if (!isOrderPaid) {
             throw new OrderActionError(
-              "Pesanan hanya dapat diterima saat menunggu konfirmasi.",
+              "Pesanan baru dapat diterima setelah pembayaran terverifikasi.",
               400
             );
           }
@@ -154,18 +165,18 @@ export async function PATCH(
           if (!isSeller) {
             throw new OrderActionError("Hanya penjual yang dapat menolak pesanan.", 403);
           }
-          if (order.status !== "WAITING_CONFIRMATION") {
-            throw new OrderActionError(
-              "Pesanan hanya dapat ditolak saat menunggu konfirmasi.",
-              400
-            );
+          if (order.status !== "WAITING_SELLER" && order.status !== "WAITING_CONFIRMATION") {
+            throw new OrderActionError("Pesanan belum siap untuk ditolak.", 400);
           }
           if (note.length < 5) {
             throw new OrderActionError("Alasan penolakan minimal 5 karakter.", 400);
           }
           nextStatus = "REJECTED";
           updateData.rejectionReason = note;
-          updateData.paymentStatus = "SIMULATED_REFUNDED";
+          if (isOrderPaid) {
+            updateData.paymentStatus = "REFUNDED";
+            nextPaymentRecordStatus = "REFUNDED";
+          }
           historyNote = `Ditolak: ${note}`;
           notifTitle = "Pesanan Ditolak";
           notifMessage = `${order.seller.name} menolak pesanan ${order.orderCode}: ${note}`;
@@ -221,7 +232,7 @@ export async function PATCH(
           if (!isBuyer) {
             throw new OrderActionError("Hanya pembeli yang dapat meminta revisi.", 403);
           }
-          if (order.status !== "WAITING_RESULT") {
+          if (order.status !== "WAITING_RESULT" && order.status !== "SUBMITTED") {
             throw new OrderActionError(
               "Revisi hanya dapat diminta setelah hasil dikirim.",
               400
@@ -251,7 +262,7 @@ export async function PATCH(
           if (!isBuyer) {
             throw new OrderActionError("Hanya pembeli yang dapat menyelesaikan pesanan.", 403);
           }
-          if (order.status !== "WAITING_RESULT") {
+          if (order.status !== "WAITING_RESULT" && order.status !== "SUBMITTED") {
             throw new OrderActionError(
               "Pesanan hanya dapat diselesaikan setelah hasil dikirim.",
               400
@@ -271,7 +282,12 @@ export async function PATCH(
           if (!isBuyer) {
             throw new OrderActionError("Hanya pembeli yang dapat membatalkan pesanan.", 403);
           }
-          if (order.status !== "WAITING_CONFIRMATION" && order.status !== "ACCEPTED") {
+          if (
+            order.status !== "PENDING_PAYMENT" &&
+            order.status !== "WAITING_CONFIRMATION" &&
+            order.status !== "WAITING_SELLER" &&
+            order.status !== "ACCEPTED"
+          ) {
             throw new OrderActionError(
               "Pesanan yang sudah mulai dikerjakan tidak dapat dibatalkan.",
               400
@@ -279,7 +295,13 @@ export async function PATCH(
           }
           nextStatus = "CANCELLED";
           updateData.rejectionReason = note || "Dibatalkan oleh pembeli.";
-          updateData.paymentStatus = "SIMULATED_REFUNDED";
+          if (isOrderPaid) {
+            updateData.paymentStatus = "REFUNDED";
+            nextPaymentRecordStatus = "REFUNDED";
+          } else {
+            updateData.paymentStatus = "EXPIRED";
+            nextPaymentRecordStatus = "EXPIRED";
+          }
           historyNote = note ? `Dibatalkan oleh pembeli: ${note}` : "Dibatalkan oleh pembeli.";
           notifTitle = "Pesanan Dibatalkan";
           notifMessage = `${order.buyer.name} membatalkan pesanan ${order.orderCode}.`;
@@ -291,6 +313,13 @@ export async function PATCH(
 
         default:
           throw new OrderActionError("Aksi tidak dikenal.", 400);
+      }
+
+      if (nextPaymentRecordStatus && order.payment) {
+        await tx.payment.update({
+          where: { id: order.payment.id },
+          data: { paymentStatus: nextPaymentRecordStatus }
+        });
       }
 
       const saved = await tx.order.update({
@@ -312,6 +341,7 @@ export async function PATCH(
           buyer: { select: { id: true, name: true, email: true, faculty: true, major: true } },
           seller: { select: { id: true, name: true, email: true, faculty: true, major: true } },
           review: true,
+          payment: true,
           statusHistory: {
             orderBy: { createdAt: "asc" },
             include: { actor: { select: { id: true, name: true } } }
