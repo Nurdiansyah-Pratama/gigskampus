@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ReceiptText, Store } from "lucide-react";
+import { ArrowRight, ReceiptText, Search, Store } from "lucide-react";
 import {
   formatDateID,
   formatRupiah,
@@ -26,10 +26,11 @@ export interface OrderSummary {
 interface OrdersClientProps {
   currentUserId: string;
   orders: OrderSummary[];
+  initialRole?: "buyer" | "seller";
 }
 
 const FILTER_OPTIONS = [
-  { key: "ALL", label: "Semua Pesanan" },
+  { key: "ALL", label: "Semua" },
   { key: "WAITING_CONFIRMATION", label: "Menunggu Konfirmasi" },
   { key: "ACCEPTED", label: "Diterima" },
   { key: "IN_PROGRESS", label: "Sedang Dikerjakan" },
@@ -39,66 +40,123 @@ const FILTER_OPTIONS = [
   { key: "REJECTED_OR_CANCELLED", label: "Ditolak / Dibatalkan" }
 ];
 
-export function OrdersClient({ currentUserId, orders }: OrdersClientProps) {
-  const [roleTab, setRoleTab] = useState<"buyer" | "seller">("buyer");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-
+export function OrdersClient({
+  currentUserId,
+  orders,
+  initialRole
+}: OrdersClientProps) {
   const buyerOrders = orders.filter((o) => o.buyerId === currentUserId);
   const sellerOrders = orders.filter((o) => o.sellerId === currentUserId);
 
+  const defaultTab: "buyer" | "seller" =
+    initialRole ??
+    (buyerOrders.length === 0 && sellerOrders.length > 0 ? "seller" : "buyer");
+
+  const [roleTab, setRoleTab] = useState<"buyer" | "seller">(defaultTab);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+
   const activeList = roleTab === "buyer" ? buyerOrders : sellerOrders;
-  const filteredList = activeList.filter((o) => {
-    if (statusFilter === "ALL") return true;
-    if (statusFilter === "REJECTED_OR_CANCELLED") {
-      return o.status === "REJECTED" || o.status === "CANCELLED";
+
+  const countForFilter = (key: string) => {
+    if (key === "ALL") return activeList.length;
+    if (key === "REJECTED_OR_CANCELLED") {
+      return activeList.filter(
+        (o) => o.status === "REJECTED" || o.status === "CANCELLED"
+      ).length;
     }
-    return o.status === statusFilter;
+    return activeList.filter((o) => o.status === key).length;
+  };
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredList = activeList.filter((o) => {
+    const matchesStatus =
+      statusFilter === "ALL"
+        ? true
+        : statusFilter === "REJECTED_OR_CANCELLED"
+          ? o.status === "REJECTED" || o.status === "CANCELLED"
+          : o.status === statusFilter;
+
+    const matchesQuery =
+      !normalizedQuery ||
+      o.orderCode.toLowerCase().includes(normalizedQuery) ||
+      o.gigTitleSnapshot.toLowerCase().includes(normalizedQuery) ||
+      o.buyerName.toLowerCase().includes(normalizedQuery) ||
+      o.sellerName.toLowerCase().includes(normalizedQuery);
+
+    return matchesStatus && matchesQuery;
   });
 
   return (
     <div className="space-y-5">
-      {/* 2 Bagian: Pembeli & Penjual */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setRoleTab("buyer")}
-          className={`rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${
-            roleTab === "buyer"
-              ? "bg-[#142b62] text-white shadow-sm"
-              : "border border-slate-200 bg-white text-slate-600 hover:border-blue-300"
-          }`}
-        >
-          Sebagai Pembeli ({buyerOrders.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setRoleTab("seller")}
-          className={`rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${
-            roleTab === "seller"
-              ? "bg-[#142b62] text-white shadow-sm"
-              : "border border-slate-200 bg-white text-slate-600 hover:border-blue-300"
-          }`}
-        >
-          Sebagai Penjual ({sellerOrders.length})
-        </button>
+      {/* 2 Bagian: Pembeli & Penjual + Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setRoleTab("buyer");
+              setStatusFilter("ALL");
+            }}
+            className={`rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${
+              roleTab === "buyer"
+                ? "bg-[#142b62] text-white shadow-sm"
+                : "border border-slate-200 bg-white text-slate-600 hover:border-blue-300"
+            }`}
+          >
+            Sebagai Pembeli ({buyerOrders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRoleTab("seller");
+              setStatusFilter("ALL");
+            }}
+            className={`rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${
+              roleTab === "seller"
+                ? "bg-[#142b62] text-white shadow-sm"
+                : "border border-slate-200 bg-white text-slate-600 hover:border-blue-300"
+            }`}
+          >
+            Sebagai Penjual ({sellerOrders.length})
+          </button>
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search
+            size={15}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari kode atau nama jasa..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3.5 text-xs outline-none focus:border-[#2862dc]"
+          />
+        </div>
       </div>
 
       {/* Filter Status */}
       <div className="flex flex-wrap gap-2">
-        {FILTER_OPTIONS.map((opt) => (
-          <button
-            key={opt.key}
-            type="button"
-            onClick={() => setStatusFilter(opt.key)}
-            className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
-              statusFilter === opt.key
-                ? "border-[#2862dc] bg-[#2862dc] text-white"
-                : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-[#245bd6]"
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
+        {FILTER_OPTIONS.map((opt) => {
+          const count = countForFilter(opt.key);
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => setStatusFilter(opt.key)}
+              className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
+                statusFilter === opt.key
+                  ? "border-[#2862dc] bg-[#2862dc] text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-[#245bd6]"
+              }`}
+            >
+              {opt.label}
+              {count > 0 ? ` (${count})` : ""}
+            </button>
+          );
+        })}
       </div>
 
       {/* Daftar Pesanan */}

@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Edit3, Image as ImageIcon, PlusCircle } from "lucide-react";
+import {
+  ArrowRight,
+  Edit3,
+  Image as ImageIcon,
+  PlusCircle,
+  UserCheck
+} from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
@@ -8,6 +14,7 @@ import {
   formatDateID,
   formatDateTimeID,
   formatRupiah,
+  getInitials,
   GIG_STATUS_META,
   ORDER_STATUS_META,
   VERIFICATION_STATUS_META,
@@ -15,57 +22,78 @@ import {
   type OrderStatus
 } from "@/lib/constants";
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
   }
 
-  const [myGigs, activeOrdersCount, recentOrders, unreadNotifCount, activities] =
-    await Promise.all([
-      prisma.gig.findMany({
-        where: { sellerId: user.id },
-        orderBy: { createdAt: "desc" },
-        include: {
-          category: { select: { name: true } },
-          _count: { select: { orders: true } }
+  const [
+    myGigs,
+    activeOrdersCount,
+    recentOrders,
+    unreadNotifCount,
+    unreadMsgCount,
+    completedSellerStats,
+    pendingVerifications,
+    activities
+  ] = await Promise.all([
+    prisma.gig.findMany({
+      where: { sellerId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: {
+        category: { select: { name: true } },
+        _count: { select: { orders: true } }
+      }
+    }),
+    prisma.order.count({
+      where: {
+        OR: [{ buyerId: user.id }, { sellerId: user.id }],
+        status: { in: ACTIVE_ORDER_STATUSES }
+      }
+    }),
+    prisma.order.findMany({
+      where: { OR: [{ buyerId: user.id }, { sellerId: user.id }] },
+      orderBy: { createdAt: "desc" },
+      take: 4,
+      include: {
+        gig: { select: { title: true } },
+        buyer: { select: { name: true } },
+        seller: { select: { name: true } }
+      }
+    }),
+    prisma.notification.count({
+      where: { userId: user.id, isRead: false }
+    }),
+    prisma.message.count({
+      where: {
+        senderId: { not: user.id },
+        isRead: false,
+        conversation: {
+          OR: [{ buyerId: user.id }, { sellerId: user.id }]
         }
-      }),
-      prisma.order.count({
-        where: {
-          OR: [{ buyerId: user.id }, { sellerId: user.id }],
-          status: { in: ACTIVE_ORDER_STATUSES }
-        }
-      }),
-      prisma.order.findMany({
-        where: { OR: [{ buyerId: user.id }, { sellerId: user.id }] },
-        orderBy: { createdAt: "desc" },
-        take: 4,
-        include: {
-          gig: { select: { title: true } },
-          buyer: { select: { name: true } },
-          seller: { select: { name: true } }
-        }
-      }),
-      prisma.notification.count({
-        where: { userId: user.id, isRead: false }
-      }),
-      prisma.activityLog.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: "desc" },
-        take: 5
-      })
-    ]);
+      }
+    }),
+    prisma.order.aggregate({
+      where: { sellerId: user.id, status: "COMPLETED" },
+      _sum: { amount: true },
+      _count: { _all: true }
+    }),
+    user.role === "ADMIN"
+      ? prisma.verificationRequest.count({ where: { status: "PENDING" } })
+      : Promise.resolve(0),
+    prisma.activityLog.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 5
+    })
+  ]);
 
   const publishedCount = myGigs.filter((g) => g.status === "PUBLISHED").length;
   const draftCount = myGigs.filter((g) => g.status === "DRAFT").length;
   const inactiveCount = myGigs.filter((g) => g.status === "INACTIVE").length;
+  const simulatedRevenue = completedSellerStats._sum.amount ?? 0;
+  const completedSellerCount = completedSellerStats._count._all;
   const firstName = user.name.trim().split(/\s+/)[0];
   const verifMeta = VERIFICATION_STATUS_META[user.verificationStatus] ?? {
     label: user.verificationStatus,
@@ -78,7 +106,7 @@ export default async function DashboardPage() {
       <header className="flex items-start justify-between gap-4">
         <div>
           <span className="inline-block rounded-full bg-[#eff5ff] px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#245bd6]">
-            USER DASHBOARD
+            {user.role === "ADMIN" ? "ADMIN DASHBOARD" : "USER DASHBOARD"}
           </span>
           <h1 className="mt-2.5 text-2xl font-black tracking-tight text-[#182b5b] sm:text-[28px]">
             Halo, {firstName}!
@@ -102,8 +130,34 @@ export default async function DashboardPage() {
         </Link>
       </header>
 
-      {/* 3 Summary Stat Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Admin Verification Alert */}
+      {user.role === "ADMIN" && pendingVerifications > 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-amber-200 bg-amber-50/80 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">
+              <UserCheck size={19} />
+            </span>
+            <div>
+              <p className="text-sm font-extrabold text-amber-950">
+                {pendingVerifications} pengajuan verifikasi mahasiswa menunggu pemeriksaan
+              </p>
+              <p className="text-xs text-amber-800">
+                Tinjau dan setujui/tolak pengajuan melalui Panel Pemeriksa Admin Simulasi.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/dashboard/verification"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-amber-700"
+          >
+            <span>Tinjau Sekarang</span>
+            <ArrowRight size={14} />
+          </Link>
+        </section>
+      )}
+
+      {/* 4 Summary Stat Cards */}
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold text-slate-500">Pesanan Aktif</p>
           <p className="mt-3 text-3xl font-black text-[#182b5b]">{activeOrdersCount}</p>
@@ -112,7 +166,7 @@ export default async function DashboardPage() {
               href="/dashboard/orders"
               className="inline-block rounded-full bg-[#eff5ff] px-3 py-1 text-[11px] font-bold text-[#245bd6] transition hover:bg-blue-100"
             >
-              Pesanan
+              Kelola Pesanan
             </Link>
           </div>
         </div>
@@ -133,16 +187,42 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm sm:col-span-2 lg:col-span-1">
-          <p className="text-xs font-semibold text-slate-500">Notifikasi Baru</p>
-          <p className="mt-3 text-3xl font-black text-[#182b5b]">{unreadNotifCount}</p>
-          <div className="mt-4">
+        <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500">Notifikasi &amp; Pesan</p>
+          <p className="mt-3 text-3xl font-black text-[#182b5b]">
+            {unreadNotifCount + unreadMsgCount}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <Link
               href="/dashboard/notifications"
               className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"
             >
-              Update
+              {unreadNotifCount} Notif
             </Link>
+            <Link
+              href="/dashboard/messages"
+              className="inline-block rounded-full bg-blue-50 px-3 py-1 text-[11px] font-bold text-[#245bd6] transition hover:bg-blue-100"
+            >
+              {unreadMsgCount} Pesan
+            </Link>
+          </div>
+        </div>
+
+        <div className="rounded-[20px] border border-slate-200/80 bg-white p-5 shadow-sm">
+          <p className="text-xs font-semibold text-slate-500">Pendapatan Simulasi</p>
+          <p className="mt-3 truncate text-2xl font-black text-[#182b5b]">
+            {formatRupiah(simulatedRevenue)}
+          </p>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <Link
+              href="/dashboard/orders?role=seller"
+              className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100"
+            >
+              Penjualan
+            </Link>
+            <span className="text-[11px] text-slate-400">
+              {completedSellerCount} selesai
+            </span>
           </div>
         </div>
       </section>
@@ -154,7 +234,10 @@ export default async function DashboardPage() {
           <div className="rounded-[20px] border border-slate-200/80 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black text-[#182b5b]">Pesanan Terbaru</h2>
-              <Link href="/dashboard/orders" className="text-xs font-bold text-[#2862dc] hover:underline">
+              <Link
+                href="/dashboard/orders"
+                className="text-xs font-bold text-[#2862dc] hover:underline"
+              >
                 Lihat Semua
               </Link>
             </div>
@@ -205,7 +288,9 @@ export default async function DashboardPage() {
                         <span className="text-xs font-extrabold text-[#182b5b]">
                           {formatRupiah(order.amount)}
                         </span>
-                        <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${statusInfo.className}`}>
+                        <span
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold ${statusInfo.className}`}
+                        >
                           {statusInfo.label}
                         </span>
                       </div>
@@ -228,7 +313,10 @@ export default async function DashboardPage() {
                   <PlusCircle size={14} />
                   <span>Tambah Jasa</span>
                 </Link>
-                <Link href="/dashboard/gigs" className="text-xs font-bold text-slate-500 hover:text-[#182b5b]">
+                <Link
+                  href="/dashboard/gigs"
+                  className="text-xs font-bold text-slate-500 hover:text-[#182b5b]"
+                >
                   Kelola Semua
                 </Link>
               </div>
@@ -263,7 +351,11 @@ export default async function DashboardPage() {
                         <div className="grid h-11 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-400">
                           {gig.thumbnailUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={gig.thumbnailUrl} alt={gig.title} className="h-full w-full object-cover" />
+                            <img
+                              src={gig.thumbnailUrl}
+                              alt={gig.title}
+                              className="h-full w-full object-cover"
+                            />
                           ) : (
                             <ImageIcon size={16} />
                           )}
@@ -273,7 +365,9 @@ export default async function DashboardPage() {
                             <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#245bd6]">
                               {gig.category.name}
                             </span>
-                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusMeta.className}`}>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusMeta.className}`}
+                            >
                               {statusMeta.label}
                             </span>
                             <span className="text-[10px] text-slate-500">
@@ -319,7 +413,10 @@ export default async function DashboardPage() {
         <div className="rounded-[20px] border border-slate-200/80 bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-black text-[#182b5b]">Aktivitas Terbaru</h2>
-            <Link href="/dashboard/notifications" className="text-xs font-bold text-[#2862dc] hover:underline">
+            <Link
+              href="/dashboard/notifications"
+              className="text-xs font-bold text-[#2862dc] hover:underline"
+            >
               Notifikasi
             </Link>
           </div>
@@ -331,7 +428,10 @@ export default async function DashboardPage() {
               {activities.map((item) => (
                 <div key={item.id} className="py-3 first:pt-0 last:pb-0">
                   {item.link ? (
-                    <Link href={item.link} className="text-xs font-bold text-[#182b5b] hover:text-[#2862dc]">
+                    <Link
+                      href={item.link}
+                      className="text-xs font-bold text-[#182b5b] hover:text-[#2862dc]"
+                    >
                       {item.description}
                     </Link>
                   ) : (
@@ -353,10 +453,15 @@ export default async function DashboardPage() {
           <h2 className="text-base font-black text-[#182b5b]">Status Mahasiswa</h2>
           <p className="mt-0.5 text-xs text-slate-600">
             Status saat ini:{" "}
-            <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${verifMeta.className}`}>
+            <span
+              className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${verifMeta.className}`}
+            >
               {verifMeta.label}
             </span>{" "}
-            • {[user.faculty, user.major, user.studentId ? `NIM ${user.studentId}` : null].filter(Boolean).join(" • ") || user.email}
+            •{" "}
+            {[user.faculty, user.major, user.studentId ? `NIM ${user.studentId}` : null]
+              .filter(Boolean)
+              .join(" • ") || user.email}
           </p>
         </div>
 

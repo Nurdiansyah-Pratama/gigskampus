@@ -10,6 +10,8 @@ import {
   Image as ImageIcon,
   PlusCircle,
   Power,
+  RotateCcw,
+  Search,
   Trash2
 } from "lucide-react";
 import {
@@ -38,13 +40,21 @@ export interface ManagedGig {
 export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
   const [gigs, setGigs] = useState<ManagedGig[]>(initialGigs);
   const [filter, setFilter] = useState<string>("ALL");
+  const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [confirmTarget, setConfirmTarget] = useState<ManagedGig | null>(null);
 
-  const filteredGigs =
-    filter === "ALL" ? gigs : gigs.filter((g) => g.status === filter);
+  const normalizedSearch = search.trim().toLowerCase();
+  const filteredGigs = gigs.filter((g) => {
+    const matchesStatus = filter === "ALL" || g.status === filter;
+    const matchesSearch =
+      !normalizedSearch ||
+      g.title.toLowerCase().includes(normalizedSearch) ||
+      g.category.name.toLowerCase().includes(normalizedSearch);
+    return matchesStatus && matchesSearch;
+  });
 
   async function handleStatusChange(gig: ManagedGig, nextStatus: GigStatus) {
     setError("");
@@ -69,7 +79,9 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
       }
 
       setGigs((prev) => prev.map((item) => (item.id === gig.id ? data.gig! : item)));
-      setSuccess(`Status "${gig.title}" diubah menjadi ${GIG_STATUS_META[nextStatus].label}.`);
+      setSuccess(
+        `Status "${gig.title}" diubah menjadi ${GIG_STATUS_META[nextStatus].label}.`
+      );
     } catch {
       setError("Koneksi bermasalah saat memperbarui status.");
     } finally {
@@ -119,10 +131,19 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
 
   const tabs = [
     { key: "ALL", label: `Semua (${gigs.length})` },
-    { key: "PUBLISHED", label: `Published (${gigs.filter((g) => g.status === "PUBLISHED").length})` },
+    {
+      key: "PUBLISHED",
+      label: `Published (${gigs.filter((g) => g.status === "PUBLISHED").length})`
+    },
     { key: "DRAFT", label: `Draft (${gigs.filter((g) => g.status === "DRAFT").length})` },
-    { key: "INACTIVE", label: `Inactive (${gigs.filter((g) => g.status === "INACTIVE").length})` },
-    { key: "ARCHIVED", label: `Archived (${gigs.filter((g) => g.status === "ARCHIVED").length})` }
+    {
+      key: "INACTIVE",
+      label: `Inactive (${gigs.filter((g) => g.status === "INACTIVE").length})`
+    },
+    {
+      key: "ARCHIVED",
+      label: `Archived (${gigs.filter((g) => g.status === "ARCHIVED").length})`
+    }
   ];
 
   return (
@@ -154,6 +175,22 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
         </Link>
       </div>
 
+      {gigs.length > 0 && (
+        <div className="relative max-w-md">
+          <Search
+            size={15}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari judul atau kategori jasa Anda..."
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-xs outline-none transition focus:border-[#2862dc]"
+          />
+        </div>
+      )}
+
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
           {error}
@@ -168,9 +205,11 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
 
       {filteredGigs.length === 0 ? (
         <div className="rounded-[20px] border border-dashed border-slate-200 bg-white p-10 text-center shadow-sm">
-          <p className="text-sm font-bold text-[#182b5b]">Tidak ada jasa pada filter ini.</p>
+          <p className="text-sm font-bold text-[#182b5b]">
+            Tidak ada jasa pada filter ini.
+          </p>
           <p className="mt-1 text-xs text-slate-500">
-            Buat jasa baru untuk mulai menawarkan keahlian Anda di GigsKampus.
+            Buat jasa baru atau ubah kata kunci pencarian untuk melihat layanan Anda.
           </p>
           <Link
             href="/dashboard/gigs/new"
@@ -188,6 +227,7 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
               className: "bg-slate-100 text-slate-600"
             };
             const isBusy = busyId === gig.id;
+            const isArchived = gig.status === "ARCHIVED";
 
             return (
               <div
@@ -213,7 +253,9 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
                       <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-[#245bd6]">
                         {gig.category.name}
                       </span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${statusMeta.className}`}>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${statusMeta.className}`}
+                      >
                         {statusMeta.label}
                       </span>
                     </div>
@@ -261,29 +303,39 @@ export function GigManager({ initialGigs }: { initialGigs: ManagedGig[] }) {
                         <Power size={12} />
                         <span>Nonaktifkan</span>
                       </button>
+                    ) : isArchived ? (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleStatusChange(gig, "DRAFT")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 hover:bg-amber-100 disabled:opacity-60"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Pulihkan</span>
+                      </button>
                     ) : (
-                      gig.status !== "ARCHIVED" && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleStatusChange(gig, "PUBLISHED")}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
-                        >
-                          <Power size={12} />
-                          <span>Publikasikan</span>
-                        </button>
-                      )
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleStatusChange(gig, "PUBLISHED")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+                      >
+                        <Power size={12} />
+                        <span>Publikasikan</span>
+                      </button>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => setConfirmTarget(gig)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-600 hover:bg-red-100 disabled:opacity-60"
-                    >
-                      {gig._count.orders > 0 ? <Archive size={12} /> : <Trash2 size={12} />}
-                      <span>{gig._count.orders > 0 ? "Arsipkan" : "Hapus"}</span>
-                    </button>
+                    {!(isArchived && gig._count.orders > 0) && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setConfirmTarget(gig)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-600 hover:bg-red-100 disabled:opacity-60"
+                      >
+                        {gig._count.orders > 0 ? <Archive size={12} /> : <Trash2 size={12} />}
+                        <span>{gig._count.orders > 0 ? "Arsipkan" : "Hapus"}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

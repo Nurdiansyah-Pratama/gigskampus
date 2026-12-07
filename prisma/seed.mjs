@@ -173,9 +173,11 @@ async function main() {
     }
 
     const posterGig = gigMap.get("desain-poster-banner-feed-instagram-organisasi");
+    const webGig = gigMap.get("pembuatan-website-landing-page-event-kampus");
+
     const existingOrders = await prisma.order.count();
-    if (existingOrders === 0 && posterGig) {
-      const order = await prisma.order.create({
+    if (existingOrders === 0 && posterGig && webGig) {
+      const activeOrder = await prisma.order.create({
         data: {
           orderCode: "GK-2026-001",
           gigId: posterGig.id,
@@ -214,21 +216,92 @@ async function main() {
         }
       });
 
+      const completedOrder = await prisma.order.create({
+        data: {
+          orderCode: "GK-2026-002",
+          gigId: webGig.id,
+          buyerId: nadia.id,
+          sellerId: rafi.id,
+          gigTitleSnapshot: webGig.title,
+          amount: webGig.price,
+          deliveryDaysSnapshot: webGig.deliveryDays,
+          maxRevisionsSnapshot: webGig.revisions,
+          revisionsUsed: 0,
+          brief: "Landing page pendaftaran Festival Komunikasi Kampus 2026 dengan jadwal acara dan form pendaftaran.",
+          notes: "Responsif untuk tampilan HP panitia dan peserta.",
+          deliveryNote: "Landing page selesai dibuat dan sudah diuji pada desktop serta mobile.",
+          deliveryUrl: "https://example.com/preview-festkom-2026",
+          status: "COMPLETED",
+          statusHistory: {
+            create: [
+              {
+                actorId: nadia.id,
+                fromStatus: null,
+                toStatus: "WAITING_CONFIRMATION",
+                note: "Pesanan dibuat oleh pembeli."
+              },
+              {
+                actorId: rafi.id,
+                fromStatus: "WAITING_CONFIRMATION",
+                toStatus: "ACCEPTED",
+                note: "Pesanan diterima oleh penyedia jasa."
+              },
+              {
+                actorId: rafi.id,
+                fromStatus: "ACCEPTED",
+                toStatus: "IN_PROGRESS",
+                note: "Pengerjaan landing page dimulai."
+              },
+              {
+                actorId: rafi.id,
+                fromStatus: "IN_PROGRESS",
+                toStatus: "WAITING_RESULT",
+                note: "Hasil pekerjaan dikirim: Landing page selesai dibuat dan sudah diuji."
+              },
+              {
+                actorId: nadia.id,
+                fromStatus: "WAITING_RESULT",
+                toStatus: "COMPLETED",
+                note: "Hasil pekerjaan disetujui dan pesanan selesai."
+              }
+            ]
+          }
+        }
+      });
+
+      await prisma.review.create({
+        data: {
+          rating: 5,
+          comment:
+            "Pengerjaan cepat, desain landing page rapi dan responsif di HP. Sangat membantu acara UKM kami!",
+          orderId: completedOrder.id,
+          gigId: webGig.id,
+          reviewerId: nadia.id
+        }
+      });
+
       await prisma.notification.createMany({
         data: [
           {
             userId: rafi.id,
             title: "Pekerjaan Dimulai",
-            message: `Nadia Putri sedang mengerjakan pesanan ${order.orderCode} (${posterGig.title}).`,
+            message: `Nadia Putri sedang mengerjakan pesanan ${activeOrder.orderCode} (${posterGig.title}).`,
             type: "ORDER_STARTED",
-            link: `/dashboard/orders/${order.id}`
+            link: `/dashboard/orders/${activeOrder.id}`
+          },
+          {
+            userId: rafi.id,
+            title: "Ulasan Baru Diterima",
+            message: `Nadia Putri memberikan rating 5/5 untuk pesanan ${completedOrder.orderCode}.`,
+            type: "REVIEW_RECEIVED",
+            link: `/dashboard/orders/${completedOrder.id}`
           },
           {
             userId: nadia.id,
             title: "Pesanan Aktif Sedang Dikerjakan",
-            message: `Pesanan ${order.orderCode} dari Rafi Pratama berstatus Sedang Dikerjakan.`,
+            message: `Pesanan ${activeOrder.orderCode} dari Rafi Pratama berstatus Sedang Dikerjakan.`,
             type: "ORDER_STARTED",
-            link: `/dashboard/orders/${order.id}`
+            link: `/dashboard/orders/${activeOrder.id}`
           }
         ]
       });
@@ -248,12 +321,45 @@ async function main() {
             link: "/dashboard/gigs"
           },
           {
+            userId: rafi.id,
+            type: "REVIEW_RECEIVED",
+            description: `Menerima ulasan 5/5 pada jasa "${webGig.title}".`,
+            link: `/gigs/${webGig.id}`
+          },
+          {
             userId: nadia.id,
             type: "ORDER_ACCEPTED",
-            description: `Menerima pesanan ${order.orderCode} (${posterGig.title}).`,
-            link: `/dashboard/orders/${order.id}`
+            description: `Menerima pesanan ${activeOrder.orderCode} (${posterGig.title}).`,
+            link: `/dashboard/orders/${activeOrder.id}`
           }
         ]
+      });
+    }
+
+    const existingConversations = await prisma.conversation.count();
+    if (existingConversations === 0 && posterGig) {
+      await prisma.conversation.create({
+        data: {
+          gigId: posterGig.id,
+          buyerId: rafi.id,
+          sellerId: nadia.id,
+          messages: {
+            create: [
+              {
+                senderId: rafi.id,
+                content:
+                  "Halo Nadia, apakah ukuran poster bisa dibuat sekaligus rasio 4:5 untuk feed Instagram himpunan?",
+                isRead: true
+              },
+              {
+                senderId: nadia.id,
+                content:
+                  "Halo Rafi! Bisa banget, paket ini sudah termasuk poster A3 dan 3 slide feed Instagram 4:5 ya.",
+                isRead: false
+              }
+            ]
+          }
+        }
       });
     }
   }

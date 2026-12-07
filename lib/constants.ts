@@ -91,6 +91,24 @@ export const VERIFICATION_STATUS_META: Record<
   }
 };
 
+export const PAYMENT_STATUS_META: Record<
+  string,
+  { label: string; className: string }
+> = {
+  SIMULATED_PAID: {
+    label: "Lunas (Simulasi)",
+    className: "bg-emerald-50 text-emerald-700"
+  },
+  SIMULATED_REFUNDED: {
+    label: "Dikembalikan (Simulasi)",
+    className: "bg-amber-50 text-amber-700"
+  }
+};
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  SIMULASI_PEMBAYARAN_KAMPUS: "Simulasi Pembayaran Kampus"
+};
+
 export function formatRupiah(amount: number): string {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -115,4 +133,11 @@ export function formatDateTimeID(date: Date | string): string {
     hour: "2-digit",
     minute: "2-digit"
   }).format(typeof date === "string" ? new Date(date) : date);
+}
+
+export function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }

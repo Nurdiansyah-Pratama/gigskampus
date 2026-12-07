@@ -1,9 +1,16 @@
 import crypto from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createNotification, recordActivity } from "@/lib/activity";
 import { validateOrderCreateInput } from "@/lib/validation";
+
+function generateOrderCode(): string {
+  const year = new Date().getFullYear();
+  const randomSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
+  return `GK-${year}-${randomSuffix}`;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -88,54 +95,69 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const year = new Date().getFullYear();
-    const randomSuffix = crypto.randomBytes(2).toString("hex").toUpperCase();
-    const orderCode = `GK-${year}-${randomSuffix}`;
-
-    const order = await prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          orderCode,
-          gigId: gig.id,
-          buyerId: user.id,
-          sellerId: gig.sellerId,
-          gigTitleSnapshot: gig.title,
-          amount: gig.price,
-          deliveryDaysSnapshot: gig.deliveryDays,
-          maxRevisionsSnapshot: gig.revisions,
-          brief,
-          notes,
-          status: "WAITING_CONFIRMATION",
-          statusHistory: {
-            create: {
-              actorId: user.id,
-              fromStatus: null,
-              toStatus: "WAITING_CONFIRMATION",
-              note: "Pesanan dibuat oleh pembeli."
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const orderCode = generateOrderCode();
+      try {
+        const order = await prisma.$transaction(async (tx) => {
+          const created = await tx.order.create({
+            data: {
+              orderCode,
+              gigId: gig.id,
+              buyerId: user.id,
+              sellerId: gig.sellerId,
+              gigTitleSnapshot: gig.title,
+              amount: gig.price,
+              deliveryDaysSnapshot: gig.deliveryDays,
+              maxRevisionsSnapshot: gig.revisions,
+              brief,
+              notes,
+              status: "WAITING_CONFIRMATION",
+              statusHistory: {
+                create: {
+                  actorId: user.id,
+                  fromStatus: null,
+                  toStatus: "WAITING_CONFIRMATION",
+                  note: "Pesanan dibuat oleh pembeli."
+                }
+              }
             }
-          }
+          });
+
+          await createNotification(tx, {
+            userId: gig.sellerId,
+            title: "Pesanan Baru Masuk",
+            message: `${user.name} memesan jasa "${gig.title}" (${orderCode}).`,
+            type: "ORDER_NEW",
+            link: `/dashboard/orders/${created.id}`
+          });
+
+          await recordActivity(tx, {
+            userId: user.id,
+            type: "ORDER_CREATED",
+            description: `Membuat pesanan ${orderCode} untuk jasa "${gig.title}".`,
+            link: `/dashboard/orders/${created.id}`
+          });
+
+          return created;
+        });
+
+        return NextResponse.json({ order }, { status: 201 });
+      } catch (err) {
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === "P2002" &&
+          attempt < 2
+        ) {
+          continue;
         }
-      });
+        throw err;
+      }
+    }
 
-      await createNotification(tx, {
-        userId: gig.sellerId,
-        title: "Pesanan Baru Masuk",
-        message: `${user.name} memesan jasa "${gig.title}" (${orderCode}).`,
-        type: "ORDER_NEW",
-        link: `/dashboard/orders/${created.id}`
-      });
-
-      await recordActivity(tx, {
-        userId: user.id,
-        type: "ORDER_CREATED",
-        description: `Membuat pesanan ${orderCode} untuk jasa "${gig.title}".`,
-        link: `/dashboard/orders/${created.id}`
-      });
-
-      return created;
-    });
-
-    return NextResponse.json({ order }, { status: 201 });
+    return NextResponse.json(
+      { error: "Gagal menghasilkan kode pesanan unik. Coba lagi." },
+      { status: 500 }
+    );
   } catch (error) {
     console.error("Order POST error:", error);
     return NextResponse.json(
